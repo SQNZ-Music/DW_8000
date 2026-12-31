@@ -41,11 +41,11 @@ MIDI: Pitch Bend, CC1 (OSC-Modulation), CC2 (VCF-Modulation), CC7, CC64, CC65, A
 
 ## Selbst bauen
 
-Mac, baut und installiert VST3 und AU (Xcode und CMake nötig):
+Mac, lädt oder aktualisiert den Quelltext und legt ein Installationspaket auf den Schreibtisch (Xcode und CMake nötig):
 
-    git clone https://github.com/SQNZ-Music/DW_8000.git
-    cd DW_8000
-    ./build-mac.sh
+    { [ -d ~/DW_8000 ] || git clone https://github.com/SQNZ-Music/DW_8000.git ~/DW_8000; } && cd ~/DW_8000 && git pull && ./build-mac.sh --pkg ~/Desktop/DW8000-macOS.pkg
+
+`./build-mac.sh` ohne Option installiert VST3 und AU direkt, ohne Paket.
 
 Allgemein:
 
