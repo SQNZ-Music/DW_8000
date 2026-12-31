@@ -7,7 +7,7 @@ command -v cmake >/dev/null || { echo "CMake fehlt: brew install cmake"; exit 1;
 xcrun --find clang++ >/dev/null || { echo "Xcode fehlt: im App Store installieren, dann einmal starten"; exit 1; }
 
 cmake -S . -B build-mac -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
-      "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
+      "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
 cmake --build build-mac --parallel --target DW8000_VST3 DW8000_AU DW8000_Standalone
 
 out=build-mac/DW8000_artefacts/Release

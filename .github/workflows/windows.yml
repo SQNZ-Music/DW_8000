@@ -1,0 +1,40 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v5
+      - run: cmake -S . -B build
+      - run: cmake --build build --config Release --parallel --target DW8000_VST3 DW8000_Standalone dw_tests
+      - name: Engine tests
+        run: $(find build -name 'dw_tests.exe' | head -1)
+      - name: Collect
+        run: |
+          mkdir out
+          cp -R build/DW8000_artefacts/Release/VST3/DW8000.vst3 build/DW8000_artefacts/Release/Standalone/DW8000.exe out/
+          (cd out && 7z a -bso0 ../DW8000-Windows.zip .)
+      - name: pluginval
+        run: |
+          curl -sL https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -o pv.zip
+          7z x -bso0 -opv pv.zip
+          pv/pluginval.exe --strictness-level 8 --validate-in-process --validate "$PWD/out/DW8000.vst3"
+      - uses: actions/upload-artifact@v5
+        with: { name: DW8000-Windows, path: DW8000-Windows.zip }
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "DW8000 $GITHUB_REF_NAME" --notes "Wellen-ROMs sind nicht enthalten, siehe README." || true
+          gh release upload "$GITHUB_REF_NAME" DW8000-Windows.zip --clobber
