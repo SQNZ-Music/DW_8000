@@ -34,9 +34,9 @@ Im Plugin auf **LOAD WAVE ROMS** klicken und die Dateien oder ihren Ordner ausw�
 - **Speichern:** WRITE, dann die Programmnummer. Die 64 Programme werden mit dem DAW-Projekt gesichert.
 - **Wellenbilder:** Klick wählt die Welle für OSC 1, Rechtsklick die für OSC 2.
 - **Joystick:** links/rechts Pitch Bend, oben LFO auf Tonhöhe, unten LFO auf Filter.
-- **SysEx:** IMPORT SYX lädt Programm-Dumps des Originals, EXPORT SYX schreibt das aktuelle Programm.
+- **SysEx:** IMPORT SYX lädt Programm-Dumps des Originals. Ein einzelner Dump landet im Edit-Speicher, eine Bank ersetzt die Programme ab 11. EXPORT SYX schreibt das aktuelle Programm. SysEx enthält keine Programmnamen.
 
-MIDI: Pitch Bend, CC1 (OSC-Modulation), CC2 (VCF-Modulation), CC7, CC64, CC65, Aftertouch, Program Change, SysEx-Dump (40H), Parameteränderung (41H), Dump-Anforderung (10H).
+MIDI: Pitch Bend, CC1 (OSC-Modulation), CC2 (VCF-Modulation), CC7, CC64, CC65, Aftertouch, Program Change, SysEx-Dump (40H), Parameteränderung (41H), Dump-Anforderung (10H), Programm speichern (11H).
 
 ## Selbst bauen
 

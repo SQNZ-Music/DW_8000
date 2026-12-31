@@ -40,3 +40,9 @@ target_compile_definitions(DW8000 PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE
 target_link_libraries(DW8000 PRIVATE juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
 
 add_executable(dw_tests EXCLUDE_FROM_ALL tests/test.cpp)
+
+juce_add_console_app(dw_plugin_tests PRODUCT_NAME "dw_plugin_tests")
+set_target_properties(dw_plugin_tests PROPERTIES EXCLUDE_FROM_ALL TRUE)
+target_sources(dw_plugin_tests PRIVATE tests/plugin_test.cpp src/Processor.cpp src/Editor.cpp)
+target_compile_definitions(dw_plugin_tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(dw_plugin_tests PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)

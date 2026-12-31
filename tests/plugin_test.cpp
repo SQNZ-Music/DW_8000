@@ -1,0 +1,33 @@
+// SysEx and state checks on the real processor.
+#include "../src/Processor.h"
+using namespace juce;
+static int fails = 0;
+static void check (bool ok, const char* n) { std::printf ("%s  %s\n", ok ? "ok  " : "FAIL", n); fails += ! ok; }
+static std::vector<uint8> dump (int seed) { std::vector<uint8> b { 0xf0, 0x42, 0x32, 0x03, 0x40 }; for (int i = 0; i < dw::NumParams; ++i) b.push_back ((uint8) ((seed * 7 + i * 5) % (dw::info (i).max + 1))); b.push_back (0xf7); return b; }
+static bool same (const DwProcessor::Program& pr, int seed) { auto& v = pr.v; auto d = dump (seed); for (int i = 0; i < dw::NumParams; ++i) if (i != dw::ParamMemory && v[(size_t) i] != d[(size_t) i + 5]) return false; return true; }
+static bool current (DwProcessor& p, int seed) { auto d = dump (seed); for (int i = 0; i < dw::NumParams; ++i) if (i != dw::ParamMemory && p.value (i) != d[(size_t) i + 5]) return false; return true; }
+int main()
+{
+    ScopedJuceInitialiser_GUI gui; DwProcessor p; p.prepareToPlay (48000, 512); AudioBuffer<float> a (2, 512);
+    auto pump = [] { MessageManager::getInstance()->runDispatchLoopUntil (60); };
+    auto send = [&] (std::vector<uint8> b) { MidiBuffer m; m.addEvent (MidiMessage (b.data(), (int) b.size()), 0); p.processBlock (a, m); return m; };
+
+    TemporaryFile one (".syx"), bank (".syx"), junk (".syx"), ex (".syx");
+    auto d = dump (3); one.getFile().replaceWithData (d.data(), d.size());
+    check (p.importSyx (one.getFile()) && current (p, 3), "Datei mit einem Programm");
+    MemoryBlock mb; for (int i = 0; i < 64; ++i) { auto x = dump (i); mb.append (x.data(), x.size()); const uint8 w[] { 0xf0, 0x42, 0x32, 0x03, 0x11, (uint8) i, 0xf7 }; mb.append (w, 7); }
+    bank.getFile().replaceWithData (mb.getData(), mb.getSize());
+    bool ok = p.importSyx (bank.getFile()); for (int i = 0; i < 64; ++i) ok &= same (p.programs[(size_t) i], i) ; check (ok, "Datei mit 64 Programmen");
+    junk.getFile().replaceWithText ("nothing here"); check (! p.importSyx (junk.getFile()), "fremde Datei wird abgelehnt");
+    check (p.exportSyx (ex.getFile()) && p.importSyx (ex.getFile()) && current (p, 0), "Export und Import");
+
+    send (dump (9)); pump(); check (current (p, 9), "Dump ueber MIDI (40H)");
+    send ({ 0xf0, 0x42, 0x30, 0x03, 0x41, dw::Cutoff, 17, 0xf7 }); pump(); check (p.value (dw::Cutoff) == 17, "Parameter ueber MIDI (41H)");
+    auto r = send ({ 0xf0, 0x42, 0x30, 0x03, 0x10, 0xf7 }); check (r.getNumEvents() == 1 && (*r.begin()).numBytes == 57, "Dump-Anforderung (10H) wird beantwortet");
+    for (int i = 0; i < 64; ++i) { send (dump (63 - i)); send ({ 0xf0, 0x42, 0x30, 0x03, 0x11, (uint8) i, 0xf7 }); } pump(); pump();
+    ok = true; for (int i = 0; i < 64; ++i) ok &= same (p.programs[(size_t) i], 63 - i); check (ok, "Bank ueber MIDI mit Schreibbefehl (11H)");
+
+    MemoryBlock st; p.getStateInformation (st); DwProcessor q; q.setStateInformation (st.getData(), (int) st.getSize());
+    ok = q.program.load() == p.program.load(); for (int i = 0; i < 64; ++i) ok &= same (q.programs[(size_t) i], 63 - i); for (int i = 0; i < dw::NumParams; ++i) ok &= q.value (i) == p.value (i); check (ok, "Projekt speichern und laden");
+    return fails != 0;
+}

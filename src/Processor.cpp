@@ -139,7 +139,9 @@ void DwProcessor::handleAsyncUpdate()
     while (fifo.getNumReady() > 0)
     {
         Cmd c {}; { const auto s = fifo.read (1); c = cmds[(size_t) (s.blockSize1 > 0 ? s.startIndex1 : s.startIndex2)]; }
-        if (c.kind == 0) setValue (c.a, c.b); else selectProgram (c.a);
+        if (c.kind == 0) setValue (c.a, c.b);
+        else if (c.kind == 1) selectProgram (c.a);
+        else writeProgram (c.a, "SysEx " + String (c.a / 8 + 1) + String (c.a % 8 + 1));
     }
 }
 
@@ -170,6 +172,11 @@ void DwProcessor::handleMidi (const MidiMessage& m, MidiBuffer& out, int pos)
         if (n < 4 || d[0] != 0x42 || (d[1] & 0xf0) != 0x30 || d[2] != 0x03) return;
         if (d[3] == 0x40 && n >= 4 + dw::NumParams) { for (int i = 0; i < dw::NumParams; ++i) push (0, i, d[4 + i]); triggerAsyncUpdate(); }
         else if (d[3] == 0x41 && n >= 6 && d[4] < dw::NumParams) { push (0, d[4], d[5]); triggerAsyncUpdate(); }
+        else if (d[3] == 0x11 && n >= 5)                       // write request, answered with "write completed"
+        {
+            push (2, d[4] & 63, 0); triggerAsyncUpdate();
+            const uint8 ok[] { 0x42, d[1], 0x03, 0x21 }; out.addEvent (MidiMessage::createSysExMessage (ok, 4), pos);
+        }
         else if (d[3] == 0x10) out.addEvent (dumpMessage (d[1] & 15), pos);
     }
 }
