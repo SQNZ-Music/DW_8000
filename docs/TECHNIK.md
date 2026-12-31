@@ -22,12 +22,16 @@ Grundlage sind die Firmware 1.3 (HD6303X, 16 KB ab C000H) und die acht Wellen-RO
 
 Diese Werte entstehen in Analogtechnik oder Spezialchips und stehen nicht in der Firmware. Sie sollten mit einem echten Gerät abgeglichen werden.
 
-- Filter: 4-Pol-Tiefpass mit Sättigung. Die Skalierung mit 24 Schritten pro Oktave folgt aus dem Keyboard Tracking. Absolute Frequenz, Resonanzverlauf und Reichweite der VCF-Hüllkurve (10 Oktaven bei Intensität 31) sind geschätzt.
+- Filter: 4-Pol-Tiefpass mit Sättigung. Die Skalierung mit 24 Schritten pro Oktave folgt aus dem Keyboard Tracking und passt zum Service-Abgleich, bei dem Cutoff 32 und 44 zwei Oktaven auseinanderliegen. Absolute Frequenz, Resonanzverlauf und Reichweite der VCF-Hüllkurve (10 Oktaven bei Intensität 31) sind geschätzt.
 - Umschaltpunkte der acht Oktavtabellen: an die Obertonzahl der ROM-Tabellen angelehnt.
 - Vibrato-Hub: ±4 Halbtöne bei maximaler Modulation.
 - Verstärkung der 16 Anschlagsstufen: linear angenommen.
 - Delay: 4 bis 512 ms mit variablem Takt, 12 Bit, Bandbreite geschätzt. Der rechte Ausgang mischt den Effekt gegenphasig, das ist eine Annahme.
 - Arpeggiator-Tempobereich: 1 bis 20 Schritte pro Sekunde.
+
+## Geplanter Abgleich
+
+Referenz sind Aufnahmen der Werksprogramme eines echten Geräts zusammen mit den passenden SysEx-Daten. Damit lassen sich Grundfrequenz und Resonanz des Filters, Hub der VCF-Hüllkurve, Anschlagsstufen, Vibrato-Hub sowie Bandbreite und Pegel des Delays anpassen.
 
 ## Wellen-ROM
 
