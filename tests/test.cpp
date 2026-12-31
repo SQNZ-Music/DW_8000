@@ -46,7 +46,7 @@ int main (int c, char** a)
         e.reset(); e.p[AssignMode] = 0; e.noteOn (60, 90); e.noteOff (60); e.noteOn (62, 90); check (e.voice (1).id == 62, "Poly 1 rotiert", e.voice (1).id, 62);
         for (int i = 0; i < 10; ++i) e.noteOn (40 + i, 90);
         int on = 0; for (int i = 0; i < 8; ++i) on += e.voice (i).id >= 0; check (on == 8, "8 Stimmen, Stehlen", on, 8);
-        e.reset(); e.p[AssignMode] = 3; e.noteOn (50, 90); e.noteOn (55, 90); check (e.voice (7).id == 55, "Unison letzte Note", e.voice (7).id, 55); e.noteOff (55); check (e.voice (7).id == 50, "Unison zurueck", e.voice (7).id, 50);
+        e.reset(); e.p[AssignMode] = 3; e.noteOn (50, 90); check (e.voice (0).reg1 < e.voice (6).reg1, "Unison verstimmt", e.voice (0).reg1, e.voice (6).reg1); e.noteOn (55, 90); check (e.voice (7).id == 55, "Unison letzte Note", e.voice (7).id, 55); e.noteOff (55); check (e.voice (7).id == 50, "Unison zurueck", e.voice (7).id, 50);
         e.allNotesOff(); e.reset(); e.p[AssignMode] = 0; ArpSettings ar; ar.on = true; ar.stepsPerSec = 10; e.setArp (ar); e.noteOn (60, 90); e.noteOn (64, 90); e.noteOn (67, 90);
         std::string s; int last = -1; for (int i = 0; i < 400; ++i) { run (e, .0025); for (int k = 0; k < 8; ++k) if (int id = e.voice (k).id; id >= 0 && id != last) { last = id; s += std::to_string (id) + " "; } } std::printf ("      Arpeggio: %s\n", s.c_str()); check (s.rfind ("60 64 67 64 60", 0) == 0, "Arpeggio auf/ab", 0, 0);
         e.noteOff (60); e.noteOff (64); e.noteOff (67); int left = 0; for (int i = 0; i < 8; ++i) left += e.voice (i).id >= 0; check (left == 0, "Arpeggio ohne Haenger", left, 0);

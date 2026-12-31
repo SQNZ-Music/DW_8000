@@ -82,7 +82,8 @@ inline int displayValue (int i, int v)
     switch (i)
     {
         case Osc1Oct: case Osc2Oct: return v == 0 ? 16 : v == 1 ? 8 : 4;
-        case Osc1Wave: case Osc2Wave: case AbMode: case Osc2Interval: case EgPolarity: case MgWave: return v + 1;
+        case Osc1Wave: case Osc2Wave: case AbMode: case EgPolarity: return v + 1;
+        case Osc2Interval: return v < 2 ? 1 + 2 * v : v + 1;
         default: return v;
     }
 }

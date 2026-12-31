@@ -21,7 +21,7 @@ AudioProcessorValueTreeState::ParameterLayout DwProcessor::layout()
     ch ("arpMode", "Arpeggiator Mode", { "Up/Down", "Assignable" }, 0);
     ch ("arpOct", "Arpeggiator Octave", { "1", "2", "Full" }, 0);
     ch ("arpClock", "Arpeggiator Clock", { "Internal", "Host 1/8", "Host 1/16", "Host 1/32" }, 0);
-    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "arpSpeed", 1 }, "Arpeggiator Speed", NormalisableRange<float> (1, 20, 0.01f, 0.5f), 7.0f));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "arpSpeed", 1 }, "Arpeggiator Speed", NormalisableRange<float> (0.7f, 33, 0.01f, 0.4f), 7.0f));
     return l;
 }
 

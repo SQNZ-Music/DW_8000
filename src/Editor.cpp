@@ -70,7 +70,7 @@ struct Fader : Component, SettableTooltipClient                      // vertical
 struct Cell : Component, SettableTooltipClient                        // one line of the parameter index
 {
     DwProcessor& p; int i; bool sel = false; int shown = -1, start = 0; float acc = 0; std::function<void (int)> select;
-    Cell (DwProcessor& pr, int idx) : p (pr), i (idx) { setTitle (dw::info (i).name); setMouseCursor (MouseCursor::UpDownResizeCursor); setTooltip (String (dw::info (i).name) + ": drag or use the wheel, double-click resets"); }
+    Cell (DwProcessor& pr, int idx) : p (pr), i (idx) { setTitle (dw::info (i).name); setMouseCursor (MouseCursor::UpDownResizeCursor); setTooltip (String (dw::info (i).name) + ": drag or use the wheel, double-click returns to the stored value"); }
     void poll (bool s) { const int v = p.value (i); if (v != shown || s != sel) { shown = v; sel = s; repaint(); } }
     void paint (Graphics& g) override
     {
@@ -87,7 +87,7 @@ struct Cell : Component, SettableTooltipClient                        // one lin
     void mouseDown (const MouseEvent&) override { select (i); start = p.value (i); p.synth[(size_t) i]->beginChangeGesture(); }
     void mouseDrag (const MouseEvent& e) override { const float per = dw::info (i).max > 31 ? 3.0f : dw::info (i).max > 7 ? 5.0f : 14.0f; p.setValue (i, start + roundToInt ((float) -e.getDistanceFromDragStartY() / per)); }
     void mouseUp (const MouseEvent&) override { p.synth[(size_t) i]->endChangeGesture(); }
-    void mouseDoubleClick (const MouseEvent&) override { p.setValue (i, dw::info (i).def); }
+    void mouseDoubleClick (const MouseEvent&) override { p.setValue (i, p.programs[(size_t) p.program.load()].v[(size_t) i]); }
     void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override
     { acc += w.deltaY * (w.isReversed ? -1.f : 1.f) * 8; if (const int s = (int) acc; s != 0) { acc -= (float) s; select (i); p.setValue (i, p.value (i) + s); } }
     void mouseEnter (const MouseEvent&) override { repaint(); }
@@ -239,6 +239,7 @@ struct Panel : Component, FileDragAndDropTarget, private Timer
     void number (int i)
     {
         if (! parMode && bankHold) { choose ((p.program & 56) | i); return; }
+        if (parMode && bankHold) first = dw::info (sel).number / 10 - 1;
         if (first < 0) { first = i; return; }
         const int a = first; first = -1;
         if (! parMode) { choose (a * 8 + i); return; }

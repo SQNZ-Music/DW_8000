@@ -265,7 +265,7 @@ public:
         if (arp.on)
         {
             if (first) { if (arp.latch || arpList.empty()) { arpList.clear(); arpPos = 0; } if (! arpSync) arpAcc = 1; }
-            arpAdd (note, vel);
+            if (arp.latch && arpList.size() < 64) arpList.push_back ({ note, vel }); else arpAdd (note, vel);
             return;
         }
         start (note, vel);
@@ -311,9 +311,9 @@ public:
     {
         const float l1 = p[Osc1Level] / 31.0f, l2 = p[Osc2Level] / 31.0f;
         const float nl = noiseLevel (p[NoiseLevel]) * 0.8f;
-        const float res = p[Resonance] / 31.0f, k = 4.25f * std::pow (res, 1.15f);
+        const float res = p[Resonance] / 31.0f, k = 4.25f * std::pow (res, 2.1f);
         const float wet = 0.881f * attenGain (p[DlLevel]), fbk = 0.985f * attenGain (p[DlFeedback]);
-        const double dlLen = 0.004 * (1 << p[DlTime]);
+        const double dlLen = 0.004 * ((1 << p[DlTime]) - 0.178);
         const double frameInc = 1.0 / (kFrameSec * fs);
         const int w1 = p[Osc1Wave] + 16 * waveBank, w2 = p[Osc2Wave] + 16 * waveBank;
 
@@ -381,13 +381,20 @@ private:
     Delay dl;
 
     static float attenGain (int i) { return i <= 0 ? 0.f : std::pow (10.f, tab::attenDb[i] / 20.f); }
+    // Delay time against clock control value, measured (0..165) and extrapolated above
+    static double delayRatio (int dac)
+    {
+        static constexpr double x[] = { 0, 32, 64, 120, 165, 250 }, y[] = { 1.0622, 0.9268, 0.7868, 0.5649, 0.405, 0.22 };
+        int i = 0; while (i < 4 && dac > x[i + 1]) ++i;
+        return y[i] + (dac - x[i]) * (y[i + 1] - y[i]) / (x[i + 1] - x[i]);
+    }
     static float noiseLevel (int x)
     { int a = x * 4; if (a >= 0x58) a = (a - 0x58) * 4 + 0x5c; if (a) a += 0x13; return std::min (a, 255) / 255.f; }
 
-    // 24 control steps per octave (from the keyboard tracking arithmetic); absolute tuning is a model.
+    // 24 control steps per octave (from the keyboard tracking arithmetic); absolute tuning is fitted to recordings.
     float cutoffG (float cv) const
     {
-        const float fc = std::min ((float) fsOs * 0.45f, 21000.0f * std::exp2 ((cv - 256.0f) / 24.0f));
+        const float fc = std::min ((float) fsOs * 0.45f, 24000.0f * std::exp2 ((cv - 256.0f) / 24.0f));
         const float x = (float) kPi * std::max (8.0f, fc) / (float) fsOs;
         return x < 0.35f ? x * (1 + x * x * (0.33333f + 0.13333f * x * x)) : std::tan (std::min (x, 1.45f));
     }
@@ -504,7 +511,8 @@ private:
     void updatePitch (int i)
     {
         auto& x = v[i];
-        const int base = 353 + tune + joyBend();
+        static constexpr int spread[nv] = { -3, -2, -1, 0, 1, 2, 3, 0 };     // unison detune, 1/64 semitone
+        const int base = 353 + tune + joyBend() + (p[AssignMode] >= 2 ? spread[i] : 0);
         const int b = x.bend >> 5;
         const int sgn = p[AbMode] == 0 ? -1 : 1;                        // UP starts below the note and rises
         auto oct = [] (int o) { return o == 0 ? 0 : o == 1 ? 768 : 1536; };
@@ -534,7 +542,7 @@ private:
         if (p[KbdTrack] == 2) kt = (x.pitch * 4 >> 8) - 36;
         if (p[KbdTrack] == 3) kt = (x.pitch * 8 >> 8) - 72;
         const int cv = std::max (0, std::min (255, cutBase + kt));
-        x.cutCv = (float) cv + 1 + (p[EgPolarity] ? -eg : eg) * (240.0f / 255.0f);
+        x.cutCv = (float) cv + (p[EgPolarity] ? -eg : eg) * 0.80f;
     }
 
     int cutBase = 255; double oscMod = 1;
@@ -562,7 +570,7 @@ private:
         const int atO = p[AtOsc] == 0 ? 0 : p[AtOsc] == 1 ? at >> 2 : p[AtOsc] == 2 ? at >> 1 : at;
         const int dO = std::min (127, atO + j4 + (mgOn ? p[MgOsc] * 4 : 0));
         const int modO = ((m * 2 * dO >> 8) - dO) >> 1;                 // -64..63
-        oscMod = std::exp2 (modO / 64.0 * (4.0 / 12.0));
+        oscMod = std::exp2 (modO / 64.0 * (1.12 / 12.0));
 
         const int atV = p[AtVcf] == 0 ? 0 : p[AtVcf] == 1 ? at >> 3 : p[AtVcf] == 2 ? at >> 2 : at >> 1;
         const int dV = std::min (127, v4 + (mgOn ? p[MgVcf] * 4 : 0));
@@ -572,7 +580,7 @@ private:
         dlPh += tab::mgFreq[p[DlModFreq]] * 32; if (dlPh > 0xffff) { dlPh &= 0xffff; dlFlip = ! dlFlip; }
         const int tri = dlFlip ? dlPh >> 8 : 255 - (dlPh >> 8);
         const int dac = 120 - 8 * p[DlFactor] + (tri * p[DlModInt] * 4 >> 8);
-        dlSpeed = 1.0 + dac / 120.0;
+        dlSpeed = 1.0 / delayRatio (dac);
 
         for (int i = 0; i < nv; ++i)
         {
