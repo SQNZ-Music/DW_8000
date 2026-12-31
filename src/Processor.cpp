@@ -56,7 +56,7 @@ void DwProcessor::setValue (int i, int v)
 }
 void DwProcessor::selectProgram (int n)
 {
-    program = jlimit (0, 63, n);
+    program = jlimit (0, 63, n); editName = {};
     auto pr = programs[(size_t) program.load()];
     for (int i = 0; i < dw::NumParams; ++i) setValue (i, pr.v[(size_t) i]);
 }
@@ -64,7 +64,7 @@ void DwProcessor::writeProgram (int n, const String& name)
 {
     auto& pr = programs[(size_t) n]; pr.name = name;
     for (int i = 0; i < dw::NumParams; ++i) if (synth[(size_t) i]) pr.v[(size_t) i] = value (i);
-    program = n; updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+    program = n; editName = {}; updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
 }
 bool DwProcessor::edited() const
 {
@@ -73,10 +73,50 @@ bool DwProcessor::edited() const
     return false;
 }
 
+// ---- random sounds ----------------------------------------------------------------------------
+DwProcessor::Values DwProcessor::current() const { Values v {}; for (int i = 0; i < dw::NumParams; ++i) v[(size_t) i] = synth[(size_t) i] ? value (i) : 15; return v; }
+void DwProcessor::apply (const Values& v) { for (int i = 0; i < dw::NumParams; ++i) setValue (i, v[(size_t) i]); }
+
+// Plays one note on a separate engine, returns the loudest quarter second in dB.
+double DwProcessor::loudness (const Values& v) const
+{
+    auto e = std::make_unique<dw::Engine>(); e->rom = rom; std::copy (v.begin(), v.end(), e->p); e->waveBank = (int) pBank->load(); e->prepare (44100); e->noteOn (v[dw::Osc1Oct] == 0 ? 48 : 60, 100);
+    float l[256], r[256]; double best = 0;
+    for (int w = 0; w < 5; ++w) { double s = 0; for (int i = 0; i < 43; ++i) { e->process (l, r, 256); for (float x : l) s += x * x; } best = jmax (best, s / (43 * 256)); }
+    return 10 * std::log10 (best + 1e-12);
+}
+template <typename F> void DwProcessor::propose (F&& make, const String& name)
+{
+    const auto now = current(); Values best = now; double bestMiss = 1e9;
+    for (int k = 0; k < 8 && bestMiss > 0; ++k)
+    {
+        Values v = now; make (v);
+        for (int i = 0; i < dw::NumParams; ++i) if (const int s = dw::info (i).number / 10; s > 0 && (locks >> (s - 1) & 1)) v[(size_t) i] = now[(size_t) i];
+        const double db = loudness (v), miss = jmax (0.0, -31.0 - db, db + 11.0);
+        if (v != now && miss < bestMiss) { bestMiss = miss; best = v; }
+    }
+    if (best == now) return;
+    if (history.size() >= 50) history.erase (history.begin());
+    history.push_back ({ now, editName }); apply (best); editName = name;
+}
+void DwProcessor::randomise (int type)
+{
+    static const char* word[] = { "Amber", "Silver", "Velvet", "Hollow", "Neon", "Frost", "Copper", "Dusty", "Lunar", "Broken", "Golden", "Misty", "Iron", "Paper", "Violet", "Electric", "Distant", "Marble", "Smoky", "Crystal" };
+    if (type <= 0 || type >= dw::NumTypes) type = 1 + Random::getSystemRandom().nextInt (dw::NumTypes - 1);
+    const String t (dw::typeName (type));
+    propose ([&] (Values& v) { maker.generate (type, v.data()); }, String (word[Random::getSystemRandom().nextInt (numElementsInArray (word))]) + " " + t.substring (0, 1) + t.substring (1).toLowerCase());
+}
+void DwProcessor::vary (float amount)
+{
+    auto n = editName.isNotEmpty() ? editName : programs[(size_t) program.load()].name; if (! n.endsWith (" Var")) n = n.substring (0, 20) + " Var";
+    propose ([&] (Values& v) { maker.vary (v.data(), amount); }, n);
+}
+void DwProcessor::goBack() { if (history.empty()) return; auto h = history.back(); history.pop_back(); apply (h.v); editName = h.name; }
+
 void DwProcessor::getStateInformation (MemoryBlock& mb)
 {
     auto xml = std::make_unique<XmlElement> ("DW8000State");
-    xml->setAttribute ("program", program.load());
+    xml->setAttribute ("program", program.load()); xml->setAttribute ("editName", editName); xml->setAttribute ("programmer", programmerOpen);
     if (auto s = apvts.copyState().createXml()) xml->addChildElement (s.release());
     for (int i = 0; i < 64; ++i)
     {
@@ -90,7 +130,7 @@ void DwProcessor::setStateInformation (const void* d, int n)
 {
     auto xml = getXmlFromBinary (d, n);
     if (! xml || ! xml->hasTagName ("DW8000State")) return;
-    program = jlimit (0, 63, xml->getIntAttribute ("program"));
+    program = jlimit (0, 63, xml->getIntAttribute ("program")); editName = xml->getStringAttribute ("editName").substring (0, 24); programmerOpen = xml->getBoolAttribute ("programmer"); history.clear();
     for (auto* e : xml->getChildWithTagNameIterator ("P"))
     {
         const int i = e->getIntAttribute ("n", -1); auto a = StringArray::fromTokens (e->getStringAttribute ("v"), " ", "");

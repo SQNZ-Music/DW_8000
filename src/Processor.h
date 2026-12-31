@@ -2,6 +2,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Engine.h"
 #include "Presets.h"
+#include "Random.h"
 
 class DwProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
 {
@@ -35,6 +36,10 @@ public:
     void selectProgram (int n);
     void writeProgram (int n, const juce::String& name);
     bool edited() const;
+    void randomise (int type);                               // dw::SoundType; locked sections keep their values
+    void vary (float amount);
+    bool canGoBack() const { return ! history.empty(); }
+    void goBack();                                           // to the sound before the last RANDOM or VARIATION
     int  importRoms (const juce::Array<juce::File>&);        // returns how many new ROM images were recognised
     bool importSyx (const juce::File&);
     bool exportSyx (const juce::File&) const;
@@ -45,6 +50,10 @@ public:
     std::array<juce::AudioParameterInt*, dw::NumParams> synth {};
     std::array<Program, 64> programs;
     std::atomic<int> program { 0 };
+    juce::String editName;                                   // name proposed for a random sound, empty otherwise
+    int locks = 0;                                           // bit n: section n (first digit of the parameter number, minus 1) is locked
+    bool programmerOpen = false;
+    int randomType = 0; float varyAmount = 0.3f;
     std::atomic<int> romGeneration { 0 }, voicesOn { 0 };
     juce::MidiKeyboardState keyboard;
     juce::MidiMessageCollector uiMidi;
@@ -58,6 +67,14 @@ private:
     void swapRom (std::shared_ptr<dw::WaveRom>);
     juce::MidiMessage dumpMessage (int channel) const;
     void push (int kind, int a, int b);
+    using Values = std::array<int, dw::NumParams>;
+    Values current() const;
+    void apply (const Values&);
+    double loudness (const Values&) const;
+    template <typename F> void propose (F&& make, const juce::String& name);
+    struct Snapshot { Values v; juce::String name; };
+    std::vector<Snapshot> history;
+    dw::SoundMaker maker;
 
     dw::Engine engine;
     juce::SpinLock romLock;

@@ -3,7 +3,7 @@ using namespace juce;
 
 namespace
 {
-constexpr int W = 1240, H = 668;
+constexpr int W = 1240, HClosed = 712, HOpen = 844;   // without and with the fader panel
 const Colour cBody (0xff22272d), cWell (0xff181c21), cLine (0xff3b444e), cText (0xffe4e0d4), cDim (0xff98a0a6),
              cBlue (0xff4f86b8), cLed (0xffff4b33), cLedOff (0xff4a2521), cKey (0xff343c45), cKeyDn (0xff29303a);
 
@@ -94,6 +94,88 @@ struct Cell : Component, SettableTooltipClient                        // one lin
     void mouseExit (const MouseEvent&) override { repaint(); }
 };
 
+struct ParamFader : Component, SettableTooltipClient                  // fader panel: one slide control per parameter
+{
+    DwProcessor& p; int i; bool sel = false, drag = false; int shown = -1, stored = -1; float acc = 0; std::function<void (int)> select;
+    ParamFader (DwProcessor& pr, int idx) : p (pr), i (idx)
+    { setTitle (dw::info (i).name); setMouseCursor (MouseCursor::PointingHandCursor); setTooltip ("Double-click: stored value (blue mark)"); }
+    int store() const { return p.programs[(size_t) p.program.load()].v[(size_t) i]; }
+    void poll (bool s) { const int v = p.value (i), o = store(); if (v != shown || s != sel || o != stored) { shown = v; stored = o; sel = s; repaint(); } }
+    Rectangle<int> track() const { return { 0, 38, getWidth(), getHeight() - 38 - 27 }; }
+    int yOf (int v) const { auto t = track(); return t.getBottom() - roundToInt ((float) t.getHeight() * (float) v / (float) dw::info (i).max); }
+    void paint (Graphics& g) override
+    {
+        auto& f = dw::info (i); const int v = p.value (i), cx = getWidth() / 2; auto t = track();
+        if (sel || isMouseOver()) { g.setColour (sel ? Colour (0xff2f3f4e) : Colour (0xff262d34)); g.fillRect (getLocalBounds().reduced (1, 0)); }
+        String l (f.label); for (auto [a, b] : { std::pair<const char*, const char*> { "WAVEFORM", "WAVE FORM" }, { "RESONANCE", "RESO" }, { "FREQUENCY", "FREQ" }, { "FEEDBACK", "FEED BACK" }, { "PORTAMENTO", "PORTA MENTO" }, { "INTENSITY", "INT" }, { "POLARITY", "POL" }, { "VELOCITY", "VELO" } }) l = l.replace (a, b);
+        const auto a = l.upToFirstOccurrenceOf (" ", false, false), b = l.fromFirstOccurrenceOf (" ", false, false);
+        const auto c = cText.withAlpha (0.9f); if (b.isEmpty()) text (g, a, { 2, 2, getWidth() - 4, 26 }, 10.5f, c); else { text (g, a, { 0, 2, getWidth(), 13 }, 10.5f, c); text (g, b, { 0, 15, getWidth(), 13 }, 10.5f, c); }
+        const int steps = f.max <= 15 ? f.max : 10;
+        for (int k = 0; k <= steps; ++k) { const int y = t.getBottom() - t.getHeight() * k / steps; const bool big = f.max <= 7 || k % 5 == 0; g.setColour (big ? cDim.withAlpha (0.7f) : cLine); g.fillRect (cx - (big ? 13 : 9), y, big ? 26 : 18, 1); }
+        g.setColour (Colours::black); g.fillRoundedRectangle ((float) cx - 2.5f, (float) t.getY() - 4, 5, (float) t.getHeight() + 8, 2.5f);
+        const int y = yOf (v);
+        g.setColour (cBlue); g.fillRect (cx - 1, y, 2, t.getBottom() - y);
+        if (store() != v) { g.setColour (cBlue.brighter (0.5f)); g.fillRect (cx - 18, yOf (store()) - 1, 36, 3); }
+        Rectangle<float> k ((float) cx - 12, (float) y - 7, 24, 14);
+        g.setColour (Colour (0xff4a545f)); g.fillRoundedRectangle (k, 2); g.setColour (Colours::black); g.drawRoundedRectangle (k, 2, 1); g.setColour (sel ? cLed : cText); g.fillRect (k.withSizeKeepingCentre (24, 2));
+        text (g, String::fromUTF8 (dw::valueText (i, v).c_str()), { 1, getHeight() - 17, getWidth() - 2, 15 }, 12.0f, cText, Justification::centred, true);
+    }
+    void move (const MouseEvent& e) { auto t = track(); p.setValue (i, roundToInt ((float) (t.getBottom() - e.y) / (float) t.getHeight() * (float) dw::info (i).max)); poll (sel); }
+    void mouseDown (const MouseEvent& e) override { select (i); drag = e.y > 28 && e.y < getHeight() - 18; p.synth[(size_t) i]->beginChangeGesture(); if (drag && e.getNumberOfClicks() == 1) move (e); }
+    void mouseDrag (const MouseEvent& e) override { if (drag && e.mouseWasDraggedSinceMouseDown()) move (e); }
+    void mouseUp (const MouseEvent&) override { p.synth[(size_t) i]->endChangeGesture(); }
+    void mouseDoubleClick (const MouseEvent&) override { p.setValue (i, store()); }
+    void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override
+    { acc += w.deltaY * (w.isReversed ? -1.f : 1.f) * 8; if (const int s = (int) acc; s != 0) { acc -= (float) s; select (i); p.setValue (i, p.value (i) + s); } }
+    void mouseEnter (const MouseEvent&) override { repaint(); }
+    void mouseExit (const MouseEvent&) override { repaint(); }
+};
+
+struct Head : Component, SettableTooltipClient                        // section title of the fader panel, click = lock against RANDOM
+{
+    DwProcessor& p; int n; String label;
+    Head (DwProcessor& pr, int section, String l) : p (pr), n (section), label (std::move (l)) { setTitle (label + " lock"); setMouseCursor (MouseCursor::PointingHandCursor); setTooltip ("Click to lock: RANDOM and VARIATION then leave this section alone"); }
+    void paint (Graphics& g) override
+    {
+        const bool on = p.locks >> n & 1; auto r = getLocalBounds(); g.setColour (on ? Colour (0xff8a5a14) : cBlue.darker (isMouseOver() ? 0.2f : 0.35f)); g.fillRect (r);
+        text (g, label, getWidth() < 200 ? r.withTrimmedRight (46) : r, 12.0f, Colours::white, Justification::centred, true);
+        text (g, on ? "LOCKED" : "LOCK", r.removeFromRight (50).withTrimmedRight (6), 10.0f, Colours::white.withAlpha (on ? 1.0f : isMouseOver() ? 0.9f : 0.5f), Justification::centredRight, on);
+    }
+    void mouseDown (const MouseEvent&) override { p.locks ^= 1 << n; repaint(); }
+    void mouseEnter (const MouseEvent&) override { repaint(); }
+    void mouseExit (const MouseEvent&) override { repaint(); }
+};
+
+struct Amount : Component, SettableTooltipClient                      // horizontal slide control for VARIATION
+{
+    DwProcessor& p; explicit Amount (DwProcessor& pr) : p (pr) { setTitle ("Variation amount"); setTooltip ("How far VARIATION moves away from the current sound"); }
+    void paint (Graphics& g) override
+    {
+        auto r = getLocalBounds().reduced (12, 0); text (g, "AMOUNT  " + String (roundToInt (p.varyAmount * 100)) + " %", r.removeFromTop (14), 11.0f, cDim);
+        const float y = (float) r.getCentreY() + 1, x = (float) r.getX() + (float) r.getWidth() * p.varyAmount;
+        g.setColour (Colours::black); g.fillRoundedRectangle ((float) r.getX() - 3, y - 2.5f, (float) r.getWidth() + 6, 5, 2.5f); g.setColour (cBlue); g.fillRect ((float) r.getX(), y - 1, x - (float) r.getX(), 2.0f);
+        Rectangle<float> k (x - 6, y - 9, 12, 18); g.setColour (Colour (0xff4a545f)); g.fillRoundedRectangle (k, 2); g.setColour (Colours::black); g.drawRoundedRectangle (k, 2, 1); g.setColour (cText); g.fillRect (k.withSizeKeepingCentre (2, 18));
+    }
+    void mouseDown (const MouseEvent& e) override { mouseDrag (e); }
+    void mouseDrag (const MouseEvent& e) override { p.varyAmount = jlimit (0.05f, 1.0f, (float) (e.x - 12) / (float) (getWidth() - 24)); repaint(); }
+};
+
+struct Fold : Component, SettableTooltipClient                        // opens and closes the fader panel
+{
+    DwProcessor& p; std::function<void()> click; explicit Fold (DwProcessor& pr) : p (pr) { setTitle ("Programmer"); setMouseCursor (MouseCursor::PointingHandCursor); setTooltip ("Show or hide one fader for every parameter"); }
+    void paint (Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat().reduced (1.0f); g.setColour (cBlue.darker (isMouseOver() ? 0.2f : 0.35f)); g.fillRoundedRectangle (r, 3);
+        Path t; const float x = r.getX() + 18, y = r.getCentreY(), s = p.programmerOpen ? -5.f : 5.f; t.addTriangle (x - 7, y - s, x + 7, y - s, x, y + s); g.setColour (Colours::white); g.fillPath (t);
+        text (g, p.programmerOpen ? "CLOSE PROGRAMMER" : "OPEN PROGRAMMER", getLocalBounds().withTrimmedLeft (32).withTrimmedRight (6), 13.5f, Colours::white, Justification::centred, true);
+    }
+    void mouseUp (const MouseEvent& e) override { if (getLocalBounds().contains (e.getPosition()) && click) click(); }
+    void mouseEnter (const MouseEvent&) override { repaint(); }
+    void mouseExit (const MouseEvent&) override { repaint(); }
+};
+
+const char* const heads[8] = { "OSC 1 / AUTO BEND", "OSC 2 / NOISE", "VCF", "VCF EG", "VCA EG", "MG / BEND", "DIGITAL DELAY", "AFTER TOUCH" };
+
 struct Waves : Component, SettableTooltipClient                        // 16 wave pictures; click = OSC1, right click = OSC2
 {
     DwProcessor& p; int key = -1; std::function<int()> bank;
@@ -149,14 +231,14 @@ struct Panel : Component, FileDragAndDropTarget, private Timer
     Btn aOn { "ON", true }, aLatch { "LATCH", true }, aOct { "OCTAVE", false }, aMode { "MODE", false }, aClk { "CLOCK", false };
     Btn up { "+", false }, dn { "-", false }, prog { "PROGRAM", true }, par { "PARAMETER", true }, hold { "BANK HOLD", true }, write { "WRITE", true };
     Btn bank { "WAVES", false }, roms { "LOAD WAVE ROMS", true }, imp { "IMPORT SYX", false }, exp { "EXPORT SYX", false };
-    OwnedArray<Btn> assign, num; OwnedArray<Cell> cells; Waves waves; Stick stick; MidiKeyboardComponent keys;
-    TooltipWindow tips { this, 700 };
-    int sel = dw::Cutoff, first = -1, disp = -1; bool parMode = false, bankHold = false, writing = false; String note; int noteT = 0;
+    Btn type { "SOUND TYPE", false }, rnd { "RANDOM", false }, var { "VARIATION", false }, back { "BACK", false };
+    OwnedArray<Btn> assign, num; OwnedArray<Cell> cells; OwnedArray<ParamFader> faders; OwnedArray<Head> locks; Amount amount; Fold fold; std::function<void()> resizeWindow; Waves waves; Stick stick; MidiKeyboardComponent keys;
+    TooltipWindow tips { this, 1500 };
+    int sel = dw::Cutoff, first = -1, disp = -1; bool shownOpen = false, parMode = false, bankHold = false, writing = false; String note, shownName; int noteT = 0;
     std::unique_ptr<FileChooser> chooser;
 
-    explicit Panel (DwProcessor& pr) : p (pr), waves (pr), stick (pr), keys (pr.keyboard, MidiKeyboardComponent::horizontalKeyboard)
+    explicit Panel (DwProcessor& pr) : p (pr), amount (pr), fold (pr), waves (pr), stick (pr), keys (pr.keyboard, MidiKeyboardComponent::horizontalKeyboard)
     {
-        setSize (W, H);
         auto bind = [this] (Fader& f, const char* id)
         {
             auto* q = p.apvts.getParameter (id); addAndMakeVisible (f);
@@ -177,7 +259,7 @@ struct Panel : Component, FileDragAndDropTarget, private Timer
         }
         for (int i = 0; i < 4; ++i) { auto* b = assign.add (new Btn (dw::valueText (dw::AssignMode, i), true)); addAndMakeVisible (b); b->click = [this, i] { p.setValue (dw::AssignMode, i); }; }
         for (int i = 0; i < 8; ++i) { auto* b = num.add (new Btn (String (i + 1), false)); addAndMakeVisible (b); b->click = [this, i] { number (i); }; }
-        for (auto* b : { &up, &dn, &prog, &par, &hold, &write, &roms, &imp, &exp }) addAndMakeVisible (*b);
+        for (auto* b : { &up, &dn, &prog, &par, &hold, &write, &roms, &imp, &exp, &type, &rnd, &var, &back }) addAndMakeVisible (*b);
         up.click = [this] { step (1); }; dn.click = [this] { step (-1); };
         prog.click = [this] { parMode = false; first = -1; }; par.click = [this] { parMode = true; first = -1; writing = false; };
         hold.click = [this] { bankHold = ! bankHold; first = -1; };
@@ -199,6 +281,18 @@ struct Panel : Component, FileDragAndDropTarget, private Timer
             chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting, [this] (const FileChooser& c) { if (c.getResult() != File()) say (p.exportSyx (c.getResult().withFileExtension ("syx")) ? "SysEx exported" : "Could not write the file"); });
         };
         for (int i = 0; i < dw::NumParams; ++i) if (dw::info (i).number) { auto* c = cells.add (new Cell (p, i)); addAndMakeVisible (c); c->select = [this] (int k) { sel = k; parMode = true; writing = false; first = -1; }; }
+        for (int i = 0; i < dw::NumParams; ++i) if (dw::info (i).number) { auto* f = faders.add (new ParamFader (p, i)); addChildComponent (f); f->select = [this] (int k) { sel = k; parMode = true; writing = false; first = -1; }; }
+        for (int i = 0; i < 8; ++i) addChildComponent (locks.add (new Head (p, i, heads[i])));
+        addAndMakeVisible (amount); addAndMakeVisible (fold);
+        type.click = [this]
+        {
+            PopupMenu m; for (int i = 0; i < dw::NumTypes; ++i) m.addItem (i + 1, dw::typeName (i), true, p.randomType == i);
+            Component::SafePointer<Panel> me (this); m.showMenuAsync (PopupMenu::Options().withTargetComponent (type).withParentComponent (this), [me] (int r) { if (r > 0 && me) me->p.randomType = r - 1; });
+        };
+        type.setTooltip ("Kind of sound that RANDOM creates"); rnd.setTooltip ("Create a new sound. Store it with WRITE if you like it."); var.setTooltip ("Change the current sound a little or a lot, see AMOUNT"); back.setTooltip ("Return to the sound before the last RANDOM or VARIATION");
+        rnd.click = [this] { p.randomise (p.randomType); parMode = writing = false; first = -1; }; var.click = [this] { p.vary (p.varyAmount); parMode = writing = false; first = -1; };
+        back.click = [this] { if (p.canGoBack()) p.goBack(); else say ("No earlier random sound"); };
+        fold.click = [this] { p.programmerOpen = ! p.programmerOpen; };   // the timer follows, also when a project is loaded
         waves.bank = [this] { return (int) p.apvts.getRawParameterValue ("bank")->load(); };
         addAndMakeVisible (waves); addAndMakeVisible (stick); addAndMakeVisible (keys);
         keys.setAvailableRange (36, 96); keys.setOctaveForMiddleC (4); keys.setScrollButtonsVisible (false); keys.setWantsKeyboardFocus (true);
@@ -216,9 +310,28 @@ struct Panel : Component, FileDragAndDropTarget, private Timer
         for (int i = 0; i < 8; ++i) at (*num[i], 916 + i * 39, 130, 35, 69);
         at (waves, 16, 222, W - 29, 46);
         for (auto* c : cells) { const int n = dw::info (c->i).number; at (*c, 16 + (n / 10 - 1) * 152, 298 + (n % 10 - 1) * 28, 146, 28); }
-        at (stick, 16, 512, 120, 142);
-        keys.setBounds (146, 512, W - 162, 142); keys.setKeyWidth ((float) (W - 162) / 36.0f); keys.setLowestVisibleKey (36);
-        startTimerHz (30); timerCallback();
+        arrange(); startTimerHz (30); timerCallback();
+    }
+
+    static constexpr int rowH = 178;
+    int keysY() const { return p.programmerOpen ? 284 : 512; }
+    void arrange()
+    {
+        const bool o = shownOpen = p.programmerOpen; const int y = keysY(), b = y + 150;
+        stick.setBounds (16, y, 120, 142); keys.setBounds (146, y, W - 162, 142); keys.setKeyWidth ((float) (W - 162) / 36.0f); keys.setLowestVisibleKey (36);
+        fold.setBounds (16, b + 6, 210, 36); type.setBounds (640, b + 5, 110, 38); rnd.setBounds (756, b + 5, 130, 38); var.setBounds (892, b + 5, 110, 38); amount.setBounds (1006, b + 5, 134, 38); back.setBounds (1146, b + 5, 78, 38);
+        for (auto* c : cells) c->setVisible (! o);
+        for (int row = 0; row < 2; ++row)
+        {
+            int n = 0; for (auto* f : faders) n += (dw::info (f->i).number / 10 - 1) / 4 == row;
+            const float w = (float) (W - 32 - 3 * 12) / (float) n; float x = 16; const int top = b + 52 + row * rowH;
+            for (int s = row * 4; s < row * 4 + 4; ++s)
+            {
+                const float x0 = x; for (auto* f : faders) if (dw::info (f->i).number / 10 - 1 == s) { f->setBounds (roundToInt (x), top + 21, roundToInt (x + w) - roundToInt (x), rowH - 26); f->setVisible (o); x += w; }
+                locks[s]->setBounds (roundToInt (x0), top, roundToInt (x) - roundToInt (x0), 20); locks[s]->setVisible (o); x += 12;
+            }
+        }
+        setSize (W, o ? HOpen : HClosed); repaint();
     }
 
     void say (const String& s) { note = s; noteT = 120; repaint (display()); }
@@ -252,7 +365,7 @@ struct Panel : Component, FileDragAndDropTarget, private Timer
         if (! writing) { p.selectProgram (n); return; }
         writing = false;
         auto* w = new AlertWindow ("Store program " + String (n / 8 + 1) + String (n % 8 + 1), "This replaces \"" + p.programs[(size_t) n].name + "\".", MessageBoxIconType::NoIcon, this);
-        w->addTextEditor ("n", p.programs[(size_t) p.program.load()].name); w->addButton ("Store", 1, KeyPress (KeyPress::returnKey)); w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+        w->addTextEditor ("n", p.editName.isNotEmpty() ? p.editName : p.programs[(size_t) p.program.load()].name); w->addButton ("Store", 1, KeyPress (KeyPress::returnKey)); w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
         Component::SafePointer<Panel> me (this);
         w->enterModalState (true, ModalCallbackFunction::create ([me, w, n] (int r) { if (r == 1 && me) { me->p.writeProgram (n, w->getTextEditorContents ("n").substring (0, 24)); me->say ("Program stored"); } }), true);
     }
@@ -266,7 +379,10 @@ struct Panel : Component, FileDragAndDropTarget, private Timer
         aClk.set (false, idx ("arpClock")->getIndex() ? idx ("arpClock")->getCurrentChoiceName().fromFirstOccurrenceOf (" ", false, false) : "INT"); bank.set (false, idx ("bank")->getIndex() ? "EXPANSION" : "STANDARD");
         for (int i = 0; i < 4; ++i) assign[i]->set (p.value (dw::AssignMode) == i);
         prog.set (! parMode); par.set (parMode); hold.set (bankHold); write.set (writing && (Time::getMillisecondCounter() / 250 & 1)); roms.set (p.waves()->standardComplete());
-        for (auto* c : cells) c->poll (c->i == sel);
+        if (p.programmerOpen != shownOpen) { arrange(); if (resizeWindow) resizeWindow(); }
+        type.set (false, dw::typeName (p.randomType));
+        if (p.programmerOpen) for (auto* f : faders) f->poll (f->i == sel); else for (auto* c : cells) c->poll (c->i == sel);
+        if (p.editName != shownName) { shownName = p.editName; repaint (display()); }
         waves.poll();
         if (noteT > 0 && --noteT == 0) repaint (display());
         const int d = p.program + 64 * sel + 8192 * p.value (sel) + (first + 1) * 1048576 + (p.edited() ? 1 << 26 : 0) + (parMode ? 1 << 27 : 0);
@@ -293,25 +409,31 @@ struct Panel : Component, FileDragAndDropTarget, private Timer
             const int x = d.getX() + 12 + k * 78; text (g, cap[k], { x - 4, d.getY() + 7, 72, 14 }, 11.0f, cDim);
             for (int j = 0; j < 2; ++j) digit (g, Rectangle<float> ((float) x + 6 + (float) j * 30, (float) d.getY() + 32, 20, 42), v[k][j]);
         }
-        text (g, p.programs[(size_t) pn].name + (p.edited() ? " *" : ""), { d.getX() + 10, d.getY() + 88, d.getWidth() - 20, 24 }, 19.0f, cLed.brighter (0.35f), Justification::centredLeft, true);
+        text (g, (p.editName.isNotEmpty() ? p.editName : p.programs[(size_t) pn].name) + (p.edited() ? " *" : ""), { d.getX() + 10, d.getY() + 88, d.getWidth() - 20, 24 }, 19.0f, cLed.brighter (0.35f), Justification::centredLeft, true);
         text (g, noteT > 0 ? note : String (dw::info (sel).name) + "  " + String::fromUTF8 (dw::valueText (sel, p.value (sel)).c_str()), { d.getX() + 10, d.getY() + 116, d.getWidth() - 20, 22 }, 14.0f, noteT > 0 ? Colour (0xfff2c14e) : cText, Justification::centredLeft);
 
-        static const char* head[] = { "OSC 1 / AUTO BEND", "OSC 2 / NOISE", "VCF", "VCF EG", "VCA EG", "MG / BEND", "DIGITAL DELAY", "AFTER TOUCH" };
-        for (int i = 0; i < 8; ++i)
+        if (p.programmerOpen) for (auto* l : locks) { g.setColour (cWell); g.fillRect (l->getX(), l->getBottom(), l->getWidth(), rowH - 25); }
+        else for (int i = 0; i < 8; ++i)
         {
-            Rectangle<int> r (16 + i * 152, 276, 146, 20); g.setColour (cBlue.darker (0.35f)); g.fillRect (r); text (g, head[i], r, 12.0f, Colours::white, Justification::centred, true);
+            Rectangle<int> r (16 + i * 152, 276, 146, 20); g.setColour (cBlue.darker (0.35f)); g.fillRect (r); text (g, heads[i], r, 12.0f, Colours::white, Justification::centred, true);
             g.setColour (cWell); g.fillRect (16 + i * 152, 298, 146, 7 * 28);
         }
-        g.setColour (Colour (0xff101316)); g.fillRect (0, 504, W, H - 504);
+        g.setColour (Colour (0xff101316)); g.fillRect (0, keysY() - 8, W, 158);
     }
 };
 
 struct Editor : AudioProcessorEditor
 {
-    Panel panel;
+    Panel panel; int wide = 0;                                         // width before the window had to shrink to fit the screen
     explicit Editor (DwProcessor& p) : AudioProcessorEditor (p), panel (p)
+    { addAndMakeVisible (panel); setResizable (true, true); panel.resizeWindow = [this] { fit (wide > 0 ? wide : getWidth()); }; fit (W); }
+
+    void fit (int w)
     {
-        addAndMakeVisible (panel); setResizable (true, true); getConstrainer()->setFixedAspectRatio ((double) W / H); setResizeLimits (W * 6 / 10, H * 6 / 10, W * 2, H * 2); setSize (W, H);
+        const int h = panel.getHeight(); int use = w;
+        if (auto* d = Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds())) use = jlimit (W / 2, W * 2, jmin (w, (roundToInt (d->userBounds.getHeight()) - 110) * W / h));   // room for title bar and host tool bar
+        wide = use < w ? w : 0;
+        getConstrainer()->setFixedAspectRatio ((double) W / h); setResizeLimits (W / 2, h / 2, W * 2, h * 2); setSize (use, roundToInt ((double) use * h / W));
     }
     void resized() override { panel.setTransform (AffineTransform::scale ((float) getWidth() / (float) W)); }
     void paint (Graphics& g) override { g.fillAll (cBody); }

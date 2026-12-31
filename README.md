@@ -30,6 +30,8 @@ Im Plugin auf **LOAD WAVE ROMS** klicken und die Dateien oder ihren Ordner ausw�
 ## Bedienung
 
 - **Parameter:** Im Raster ziehen, mit dem Mausrad drehen oder per Doppelklick zurücksetzen. Wie am Gerät geht auch PARAMETER, dann zwei Ziffern, dann der EDIT-Regler.
+- **Programmer:** OPEN PROGRAMMER unten links klappt für jeden Parameter einen Fader auf. Mausrad ändert in Einzelschritten, Doppelklick holt den gespeicherten Wert zurück (blaue Marke).
+- **Zufallsklänge:** SOUND TYPE wählt die Art (Bass, Lead, Pad, Keys, Pluck, Brass, Effect oder beliebig), RANDOM erzeugt einen neuen Klang, VARIATION wandelt den aktuellen ab, AMOUNT bestimmt wie stark. BACK geht bis zu 50 Schritte zurück. Ein Klick auf eine Gruppenüberschrift im Programmer sperrt die Gruppe gegen Änderungen durch den Zufall. Behalten: WRITE und eine Programmnummer.
 - **Programme:** PROGRAM und zwei Ziffern (11 bis 88). Mit BANK HOLD reicht die zweite Ziffer.
 - **Speichern:** WRITE, dann die Programmnummer. Die 64 Programme werden mit dem DAW-Projekt gesichert.
 - **Wellenbilder:** Klick wählt die Welle für OSC 1, Rechtsklick die für OSC 2.

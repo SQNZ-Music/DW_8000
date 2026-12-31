@@ -27,6 +27,25 @@ int main (int argc, char** argv)
     for (int i = 0; i < 64; ++i) { send (dump (63 - i)); send ({ 0xf0, 0x42, 0x30, 0x03, 0x11, (uint8) i, 0xf7 }); } pump(); pump();
     ok = true; for (int i = 0; i < 64; ++i) ok &= same (p.programs[(size_t) i], 63 - i); check (ok, "Bank ueber MIDI mit Schreibbefehl (11H)");
 
+    {   // random sounds
+        DwProcessor q; q.selectProgram (2); const auto before = [&] { std::vector<int> v; for (int i = 0; i < dw::NumParams; ++i) v.push_back (q.value (i)); return v; }; const auto v0 = before();
+        q.locks = 1 << 2 | 1 << 6; q.randomise (0); const auto v1 = before(); bool kept = true, moved = false;
+        for (int i = 0; i < dw::NumParams; ++i) { const int s = dw::info (i).number / 10; if (s == 3 || s == 7) kept &= v1[(size_t) i] == v0[(size_t) i]; else moved |= v1[(size_t) i] != v0[(size_t) i]; }
+        check (kept && moved && q.editName.isNotEmpty(), "Zufall laesst gesperrte Gruppen stehen");
+        q.vary (0.3f); check (before() != v1, "Variation aendert den Klang"); q.goBack(); check (before() == v1, "Zurueck nach Variation"); q.goBack(); check (before() == v0 && ! q.canGoBack() && q.editName.isEmpty(), "Zurueck zum Ausgangsklang");
+        q.locks = 0; int quiet = 0, hot = 0; q.prepareToPlay (44100, 512);
+        for (int n = 0; n < 160; ++n)
+        {
+            if (n % 8 == 7) q.vary (1.0f); else q.randomise (1 + n % (dw::NumTypes - 1));
+            AudioBuffer<float> x (2, 512); double best = 0, sum = 0; float pk = 0; const int note = q.value (dw::Osc1Oct) ? 60 : 48; { MidiBuffer m; m.addEvent (MidiMessage::allNotesOff (1), 0); m.addEvent (MidiMessage::noteOn (1, note, (uint8) 100), 1); q.processBlock (x, m); }
+            for (int k = 1; k <= 110; ++k) { MidiBuffer m; q.processBlock (x, m); sum += std::pow (x.getRMSLevel (0, 0, 512), 2); pk = jmax (pk, x.getMagnitude (0, 512)); if (k % 22 == 0) { best = jmax (best, sum / 22); sum = 0; } }
+            { MidiBuffer m; m.addEvent (MidiMessage::noteOff (1, note), 0); q.processBlock (x, m); for (int k = 0; k < 200 && q.voicesOn > 0; ++k) { MidiBuffer e; q.processBlock (x, e); } }
+            quiet += best < 1e-4; hot += pk > 1.0f;
+        }
+        std::printf ("      von 160 Zufallsklaengen unter -40 dB: %d, ueber Vollaussteuerung: %d\n", quiet, hot); check (quiet == 0 && hot == 0, "Zufallsklaenge hoerbar und nicht uebersteuert");
+        q.programmerOpen = true; q.randomise (1); MemoryBlock s; q.getStateInformation (s); DwProcessor z; z.setStateInformation (s.getData(), (int) s.getSize()); check (z.programmerOpen && z.editName == q.editName, "Aufgeklappt und Klangname im Projekt");
+    }
+
     MemoryBlock st; p.getStateInformation (st); DwProcessor q; q.setStateInformation (st.getData(), (int) st.getSize());
     ok = q.program.load() == p.program.load(); for (int i = 0; i < 64; ++i) ok &= same (q.programs[(size_t) i], 63 - i); for (int i = 0; i < dw::NumParams; ++i) ok &= q.value (i) == p.value (i); check (ok, "Projekt speichern und laden");
     for (int f = 1; f < argc; ++f)                                   // optional: real bank files
