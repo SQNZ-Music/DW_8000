@@ -6,7 +6,7 @@ static void check (bool ok, const char* n) { std::printf ("%s  %s\n", ok ? "ok  
 static std::vector<uint8> dump (int seed) { std::vector<uint8> b { 0xf0, 0x42, 0x32, 0x03, 0x40 }; for (int i = 0; i < dw::NumParams; ++i) b.push_back ((uint8) ((seed * 7 + i * 5) % (dw::info (i).max + 1))); b.push_back (0xf7); return b; }
 static bool same (const DwProcessor::Program& pr, int seed) { auto& v = pr.v; auto d = dump (seed); for (int i = 0; i < dw::NumParams; ++i) if (i != dw::ParamMemory && v[(size_t) i] != d[(size_t) i + 5]) return false; return true; }
 static bool current (DwProcessor& p, int seed) { auto d = dump (seed); for (int i = 0; i < dw::NumParams; ++i) if (i != dw::ParamMemory && p.value (i) != d[(size_t) i + 5]) return false; return true; }
-int main()
+int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI gui; DwProcessor p; p.prepareToPlay (48000, 512); AudioBuffer<float> a (2, 512);
     auto pump = [] { MessageManager::getInstance()->runDispatchLoopUntil (60); };
@@ -29,5 +29,13 @@ int main()
 
     MemoryBlock st; p.getStateInformation (st); DwProcessor q; q.setStateInformation (st.getData(), (int) st.getSize());
     ok = q.program.load() == p.program.load(); for (int i = 0; i < 64; ++i) ok &= same (q.programs[(size_t) i], 63 - i); for (int i = 0; i < dw::NumParams; ++i) ok &= q.value (i) == p.value (i); check (ok, "Projekt speichern und laden");
+    for (int f = 1; f < argc; ++f)                                   // optional: real bank files
+    {
+        const File file (File::getCurrentWorkingDirectory().getChildFile (argv[f])); MemoryBlock raw; file.loadFileAsData (raw);
+        auto* d2 = static_cast<const uint8*> (raw.getData()); bool good = p.importSyx (file); int k = 0;
+        for (size_t i = 0; i + 57 <= raw.getSize() && k < 64; ++i)
+            if (d2[i] == 0xf0 && d2[i + 4] == 0x40) { for (int q2 = 0; q2 < dw::NumParams; ++q2) good &= p.programs[(size_t) k].v[(size_t) q2] == jlimit (0, dw::info (q2).max, (int) d2[i + 5 + (size_t) q2]); ++k; }
+        std::printf ("%s  %s: %d Programme\n", good && k == 64 ? "ok  " : "FAIL", file.getFileName().toRawUTF8(), k); fails += ! (good && k == 64);
+    }
     return fails != 0;
 }
