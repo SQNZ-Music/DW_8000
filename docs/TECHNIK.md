@@ -18,6 +18,14 @@ Grundlage sind die Firmware 1.3 (HD6303X, 16 KB ab C000H) und die acht Wellen-RO
 | Delay-Regler | Effect Level und Feedback mit 10-dB- und 2-dB-Stufen, 0 bis −50 dB und aus |
 | SysEx | Reihenfolge und Wertebereiche der 51 Programmbytes |
 
+## An Aufnahmen eines echten Geräts gemessen
+
+Die Stereoaufnahmen trennen trockenen Klang (Mitte) und Delay (Seite) sauber.
+
+- Ausgänge: links trocken minus Delay, rechts trocken plus Delay.
+- Frequenzgang des Delays: unabhängig von der Verzögerungszeit, ein Pol bei 4,9 kHz und 6. Ordnung bei 7,63 kHz, Abweichung höchstens 0,4 dB bis 10 kHz.
+- Pegel: 1,1 dB unter dem trockenen Signal bei höchster gemessener Stufe, die 2-dB-Stufen aus der Firmware passen.
+
 ## Modelliert oder geschätzt
 
 Diese Werte entstehen in Analogtechnik oder Spezialchips und stehen nicht in der Firmware. Sie sollten mit einem echten Gerät abgeglichen werden.
@@ -26,7 +34,7 @@ Diese Werte entstehen in Analogtechnik oder Spezialchips und stehen nicht in der
 - Umschaltpunkte der acht Oktavtabellen: an die Obertonzahl der ROM-Tabellen angelehnt.
 - Vibrato-Hub: ±4 Halbtöne bei maximaler Modulation.
 - Verstärkung der 16 Anschlagsstufen: linear angenommen.
-- Delay: 4 bis 512 ms mit variablem Takt, 12 Bit, Bandbreite geschätzt. Der rechte Ausgang mischt den Effekt gegenphasig, das ist eine Annahme.
+- Delay: 4 bis 512 ms mit variablem Takt, 12 Bit. Die genaue Kurve von FACTOR ist geschätzt.
 - Arpeggiator-Tempobereich: 1 bis 20 Schritte pro Sekunde.
 
 ## Geplanter Abgleich

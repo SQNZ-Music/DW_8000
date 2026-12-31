@@ -140,27 +140,44 @@ struct Voice
 
 // ---- modulated digital delay ------------------------------------------------------------------
 // Fixed memory length with a variable clock, so modulation bends pitch as on the hardware.
+// Response and level are fitted to recordings of a real unit (docs/TECHNIK.md): one pole at 4.9 kHz
+// plus a 6th-order low-pass at 7.63 kHz, independent of the clock, and -1.1 dB at full effect level.
+struct Biquad
+{
+    float b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
+    void lowpass (double fs, double fc, double q)
+    {
+        const double w = std::tan (kPi * std::min (fc, fs * 0.45) / fs), n = 1 / (1 + w / q + w * w);
+        b0 = (float) (w * w * n); b1 = 2 * b0; b2 = b0; a1 = (float) (2 * (w * w - 1) * n); a2 = (float) ((1 - w / q + w * w) * n);
+    }
+    float process (float x) { const float y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
+};
+
 struct Delay
 {
+    static constexpr double groupDelay = 0.00011;                    // of the filters, part of the measured time
     std::vector<float> buf; std::vector<double> clk;
-    int w = 0; long long wAbs = 0, r = 0; double phase = 0;
-    float lpIn = 0, lpIn2 = 0, lpOut = 0, lpOut2 = 0, fb = 0;
+    long long wAbs = 0, r = 0; double phase = 0;
+    Biquad f1, f2, f3; float lp = 0, lpA = 1, fb = 0;
     double fs = 48000;
 
     void prepare (double sr) { fs = sr; const int n = (int) (sr * 1.2) + 64; buf.assign ((size_t) n, 0); clk.assign ((size_t) n, 0); reset(); }
-    void reset() { std::fill (buf.begin(), buf.end(), 0.f); std::fill (clk.begin(), clk.end(), 0.0); wAbs = r = 0; phase = 0; lpIn = lpIn2 = lpOut = lpOut2 = fb = 0; }
+    void reset()
+    {
+        std::fill (buf.begin(), buf.end(), 0.f); std::fill (clk.begin(), clk.end(), 0.0); wAbs = r = 0; phase = 0; lp = fb = 0;
+        f1 = f2 = f3 = Biquad(); f1.lowpass (fs, 7630, 0.5176); f2.lowpass (fs, 7630, 0.7071); f3.lowpass (fs, 7630, 1.9319);
+        lpA = 1 - std::exp ((float) (-2 * kPi * 4904.0 / fs));
+    }
 
     // lenSec: nominal delay at clock factor 1; speed: clock multiplier 1..~3
     float process (float x, double lenSec, double speed, float fbGain)
     {
         const long long n = (long long) buf.size();
-        const float a = 1 - std::exp ((float) (-2 * kPi * 9500.0 / fs));
-        float in = x + Ladder::sat (fb * fbGain);
-        lpIn += a * (in - lpIn); lpIn2 += a * (lpIn - lpIn2);
-        const float q = std::round (lpIn2 * 0.5f * 2048.0f) / 1024.0f;      // 12 bit
+        const float in = f3.process (f1.process (x + Ladder::sat (fb * fbGain)));
+        const float q = std::round (in * 0.5f * 2048.0f) / 1024.0f;      // 12 bit
         phase += speed / fs;
         buf[(size_t) (wAbs % n)] = q; clk[(size_t) (wAbs % n)] = phase;
-        const double want = phase - lenSec;
+        const double want = phase - std::max (1.5 * speed / fs, lenSec - groupDelay * speed);
         float out = 0;
         if (r < wAbs - n + 2) r = wAbs - n + 2;
         while (r < wAbs && clk[(size_t) ((r + 1) % n)] <= want) ++r;
@@ -173,8 +190,8 @@ struct Delay
             out = buf[(size_t) (r % n)] * (1 - t) + buf[(size_t) ((r + 1) % n)] * t;
         }
         ++wAbs;
-        lpOut += a * (out - lpOut); lpOut2 += a * (lpOut - lpOut2);
-        return fb = lpOut2;
+        out = f2.process (out); lp += lpA * (out - lp);
+        return fb = lp;
     }
 };
 
@@ -295,7 +312,7 @@ public:
         const float l1 = p[Osc1Level] / 31.0f, l2 = p[Osc2Level] / 31.0f;
         const float nl = noiseLevel (p[NoiseLevel]) * 0.8f;
         const float res = p[Resonance] / 31.0f, k = 4.25f * std::pow (res, 1.15f);
-        const float wet = attenGain (p[DlLevel]), fbk = 0.985f * attenGain (p[DlFeedback]);
+        const float wet = 0.881f * attenGain (p[DlLevel]), fbk = 0.985f * attenGain (p[DlFeedback]);
         const double dlLen = 0.004 * (1 << p[DlTime]);
         const double frameInc = 1.0 / (kFrameSec * fs);
         const int w1 = p[Osc1Wave] + 16 * waveBank, w2 = p[Osc2Wave] + 16 * waveBank;
@@ -339,8 +356,8 @@ public:
             dlSpeedS += 0.002 * (dlSpeed - dlSpeedS);
             const float d = dl.process (y, dlLen, dlSpeedS, fbk) * wet;
             volS += 0.002f * (volume - volS);
-            L[i] = (y + d) * volS;
-            R[i] = (y - d) * volS;
+            L[i] = (y - d) * volS;                                        // polarity as measured
+            R[i] = (y + d) * volS;
         }
     }
 
