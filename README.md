@@ -33,7 +33,7 @@ Im Plugin auf **LOAD WAVE ROMS** klicken und die Dateien oder ihren Ordner ausw�
 - **Programme:** PROGRAM und zwei Ziffern (11 bis 88). Mit BANK HOLD reicht die zweite Ziffer.
 - **Speichern:** WRITE, dann die Programmnummer. Die 64 Programme werden mit dem DAW-Projekt gesichert.
 - **Wellenbilder:** Klick wählt die Welle für OSC 1, Rechtsklick die für OSC 2.
-- **ANALOG:** Auf 0 gilt der Werksabgleich. Weiter oben unterscheiden sich die acht Stimmen in Filter, Resonanz, Lautstärke und Hüllkurvenzeit, und der Filter driftet langsam. Das ist eine Zugabe, die es am Original nicht gibt.
+- **ANALOG:** Auf 0 gilt der Werksabgleich. Weiter oben unterscheiden sich die acht Stimmen in Filter, Resonanz, Lautstärke und Hüllkurvenzeit, und der Filter driftet langsam. Bei 100 % weicht der Filter einzelner Stimmen bis zu sechs Halbtöne ab, dazu kommt die Drift. Das ist eine Zugabe, die es am Original nicht gibt.
 - **Joystick:** links/rechts Pitch Bend, oben LFO auf Tonhöhe, unten LFO auf Filter.
 - **SysEx:** IMPORT SYX lädt Programm-Dumps des Originals. Ein einzelner Dump landet im Edit-Speicher, eine Bank ersetzt die Programme ab 11. EXPORT SYX schreibt das aktuelle Programm. SysEx enthält keine Programmnamen.
 

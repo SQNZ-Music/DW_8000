@@ -51,7 +51,18 @@ Referenz sind 18 Stereoaufnahmen der Werksprogramme aus Bank A zusammen mit den 
 
 Die Oszillatoren starten mit zufälliger Phase, wie die frei laufenden Phasenregister des Originals. Gleichmäßig verteilte Startphasen löschen in Unison den Grundton aus.
 
-Vergleich einzelner Töne je Oktave von 60 Hz bis 8 kHz, gemittelt über acht Zufallsphasen: 11 Brass Delay höchstens 1,7 dB, 66 Synth Bass 1 höchstens 2,1 dB, 17 Modular Lead höchstens 4,4 dB. Größer sind die Abweichungen bei 25 Clavinet, 16 Slap Bass und 15 Strings 1. Die beiden letzten sind im Plugin über 4 kHz dunkler als in der Aufnahme. Die Anschlagstärken der Aufnahmen sind nicht bekannt und wurden je Ton passend gewählt.
+Vergleich einzelner Töne je Oktave von 60 Hz bis 8 kHz, gemittelt über acht Zufallsphasen: 11 Brass Delay höchstens 1,7 dB, 66 Synth Bass 1 höchstens 2,1 dB, 17 Modular Lead höchstens 4,4 dB. 25 Clavinet weicht stärker ab. Die Anschlagstärken der Aufnahmen sind nicht bekannt und wurden je Ton passend gewählt.
+
+Programme mit Akkorden wurden je Zeitfenster mit allen Noten gleichzeitig angepasst, die Filteröffnung blieb dabei frei. Beitrag der Filterhüllkurve in Reglerschritten (24 je Oktave, Mittelwert der Fenster):
+
+| Programm | gemessen | Firmware nach 0,4 s und 1,5 s |
+|---|---|---|
+| 11 Brass Delay | 132 | 174 und 150 |
+| 15 Strings 1 | 18 | 18 und 13 |
+| 26 Jazz Organ 1 | 18 | 6 und 0, anfangs bis 63 |
+| 35 Voice | 30 | 26 und 24 |
+
+Die Firmware-Werte gelten für vollen Anschlag, bei schwächerem sind sie kleiner. 13 CX-3 und 34 Choir streuen in dieser Messung zu stark für eine Aussage. 16 Slap Bass liegt von 60 Hz bis 7,7 kHz auf etwa 3 dB genau im Bereich zwischen den Anschlagstärken 100 und 127 des Plugins. Nur der Ausklang ab etwa 0,26 s ist in der Aufnahme bei 1 bis 2 kHz 5 bis 8 dB heller. Darüber bestimmt das Rauschen der Aufnahme den Pegel.
 
 ## Noch geschätzt
 

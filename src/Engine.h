@@ -329,7 +329,7 @@ public:
         const float wet = 0.881f * attenGain (p[DlLevel]), fbk = 0.95f * attenGain (p[DlFeedback]);
         const double dlLen = 0.004 * ((1 << p[DlTime]) - 0.178);
         const double frameInc = 1.0 / (kFrameSec * fs);
-        float kv[nv]; for (int i = 0; i < nv; ++i) kv[i] = k * (1 + 0.12f * analog * tol[i].res);
+        float kv[nv]; for (int i = 0; i < nv; ++i) kv[i] = k * (1 + 0.24f * analog * tol[i].res);
         const int w1 = p[Osc1Wave] + 16 * waveBank, w2 = p[Osc2Wave] + 16 * waveBank;
 
         for (int i = 0; i < n; ++i)
@@ -563,8 +563,8 @@ private:
         if (p[KbdTrack] == 3) kt = (x.pitch * 8 >> 8) - 72;
         const int cv = std::max (0, std::min (255, cutBase + kt));
         const int vi = (int) (&x - v);
-        x.ampCv *= std::exp2 (analog * 0.25f * tol[vi].amp);                     // up to 1.5 dB
-        x.cutCv = (float) cv + analog * (6.0f * tol[vi].cut + 2.0f * x.drift)   // up to 3 semitones plus drift
+        x.ampCv *= std::exp2 (analog * 0.5f * tol[vi].amp);                      // up to 3 dB
+        x.cutCv = (float) cv + analog * (12.0f * tol[vi].cut + 4.0f * x.drift)  // up to 6 semitones plus drift
                   + (p[EgPolarity] ? -eg : eg);                         // same scale as the cutoff DAC value
     }
 
@@ -627,10 +627,10 @@ private:
             }
             updatePitch (i);
             if (analog <= 0) { x.envAcc = 0; x.drift = 0; updateEnv (x); continue; }
-            // slow wander of the filter, and envelopes that run up to 15 % faster or slower
+            // slow wander of the filter, and envelopes that run up to 30 % faster or slower
             if ((frame + 31 * i) % 200 == 0) x.driftTo = (float) (randomPhase() * 2 - 1);
             x.drift += 0.004f * (x.driftTo - x.drift);
-            x.envAcc += 1.0 + 0.15 * analog * tol[i].time;
+            x.envAcc += 1.0 + 0.30 * analog * tol[i].time;
             while (x.envAcc >= 1) { x.envAcc -= 1; updateEnv (x); }
         }
     }
