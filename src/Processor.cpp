@@ -44,7 +44,7 @@ DwProcessor::DwProcessor()
 void DwProcessor::prepareToPlay (double sr, int)
 {
     const SpinLock::ScopedLockType sl (romLock);
-    engine.rom = rom; engine.prepare (sr); uiMidi.reset (sr);
+    engine.rom = rom; engine.setPhaseSeed ((uint32_t) Random::getSystemRandom().nextInt()); engine.prepare (sr); uiMidi.reset (sr);
 }
 
 // ---- programmes ------------------------------------------------------------------------------

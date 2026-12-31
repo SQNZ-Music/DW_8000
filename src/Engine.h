@@ -215,12 +215,17 @@ public:
         held.reserve (130); stack.reserve (16); arpList.reserve (64); arpKeys.reserve (64); arpSeq.reserve (600);
     }
 
+    // The hardware phase registers run freely, so the phases at power-up are random. Evenly spaced
+    // phases would cancel the fundamental in unison.
+    void setPhaseSeed (uint32_t s) { phaseRng = s | 1u; }
+
     void prepare (double sampleRate)
     {
         fs = sampleRate; os = 2; fsOs = fs * os;
         dl.prepare (fs);
         cutK  = 1 - std::exp ((float) (-1 / (0.00065 * fsOs)));
         ampK  = 1 - std::exp ((float) (-1 / (0.00134 * fsOs)));
+        dryA = 1 - std::exp ((float) (-2 * kPi * 26800.0 / fs));
         out2.lowpass (fs, std::min (19000.0, fs * 0.43), 0.98);
         {   // R13 6.8k parallel to R66 13k + C99 27n: pole 298 Hz, zero 453 Hz
             const double wp = 2 * kPi * 297.7, wz = 2 * kPi * 453.4, c = 2 * fs, g = 1 / (c + wp);
@@ -241,7 +246,7 @@ public:
 
     void reset()
     {
-        for (int i = 0; i < nv; ++i) { v[i] = Voice(); v[i].ph1 = 0.13 * i; v[i].ph2 = 0.37 + 0.11 * i; v[i].ph2 -= std::floor (v[i].ph2); }
+        for (int i = 0; i < nv; ++i) { v[i] = Voice(); v[i].ph1 = randomPhase(); v[i].ph2 = randomPhase(); }
         held.clear(); stack.clear(); arpList.clear(); damper = false; lastVoice = nv - 1;
         mgLevel = 0x8000; mgDir = 0; mgWait = 0; mgSqCnt = 1; dlPh = 0; dlFlip = false;
         frameAcc = 0; frame = 0; arpAcc = 1; arpPos = 0; arpNote = -1; std::fill (std::begin (hist), std::end (hist), 0.f); dl.reset();
@@ -358,7 +363,10 @@ public:
             }
             float y = 0;
             for (int t = 0; t < taps; ++t) y += fir[t] * hist[(hp - 1 - t) & (histN - 1)];
-            y = out2.process (out1.process (y * 1.2f));                // summing amplifier: shelf, then 19 kHz low-pass
+            y = out2.process (out1.process (y * 1.1f));                // summing amplifier: shelf, then 19 kHz low-pass
+
+            // two 27k / 220p stages of the delay board, both in the dry path
+            dry1 += dryA * (y - dry1); dry2 += dryA * (dry1 - dry2); y = dry2;
 
             dlSpeedS += 0.002 * (dlSpeed - dlSpeedS);
             const float d = dl.process (y, dlLen, dlSpeedS, fbk) * wet;
@@ -382,10 +390,11 @@ private:
     float volS = 0.8f, cutK = 1, ampK = 1;
     double frameAcc = 0; int frame = 0;
     double arpAcc = 1, arpHost = 0, arpLast = -1; bool arpSync = false; int arpPos = 0, arpNote = -1;
-    uint32_t rng = 1;
+    uint32_t rng = 1, phaseRng = 0x9e3779b9u;
+    double randomPhase() { phaseRng ^= phaseRng << 13; phaseRng ^= phaseRng >> 17; phaseRng ^= phaseRng << 5; return phaseRng / 4294967296.0; }
     static constexpr int taps = 63, histN = 64;
     float fir[taps] {}, hist[histN] {}; int hp = 0;
-    Biquad out1, out2;
+    Biquad out1, out2; float dry1 = 0, dry2 = 0, dryA = 1;
     Delay dl;
 
     static float attenGain (int i) { return i <= 0 ? 0.f : std::pow (10.f, tab::attenDb[i] / 20.f); }

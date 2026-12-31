@@ -28,7 +28,7 @@ Grundlage sind die Firmware 1.3 (HD6303X, 16 KB ab C000H) und die acht Wellen-RO
 | Anschlag | lineares 4-Bit-Netzwerk als Referenz des Wandlers, Verstärkung = Stufe / 15 |
 | Pegel | Oszillator 0,7 Vss, Eigenschwingung 0,9 Vss, Rauschen −15 dBm |
 | Glättung | VCF-Steuerspannung 0,65 ms, VCA 1,34 ms |
-| Ausgangsstufe | Absenkung um 3,7 dB oberhalb von rund 400 Hz (6,8 kΩ parallel zu 13 kΩ + 27 nF), danach Tiefpass 19 kHz mit Q 0,98 |
+| Ausgangsstufe | Absenkung um 3,7 dB oberhalb von rund 400 Hz (6,8 kΩ parallel zu 13 kΩ + 27 nF), danach Tiefpass 19 kHz mit Q 0,98. Auf der Delay-Platine folgen für das trockene Signal zwei Pole bei 26,8 kHz (27 kΩ / 220 pF) |
 | Delay-Takt | 20,0 kHz bei FACTOR 15, 35 bis 40 kHz bei FACTOR 0 |
 | Oszillatoren | 50 kHz Abtastrate, Tabellen mit 320, 160, 80, 40, 20, 10, 5 und 2 Obertönen |
 
@@ -49,7 +49,9 @@ Referenz sind 18 Stereoaufnahmen der Werksprogramme aus Bank A zusammen mit den 
 | Delay-Klang | ein Pol bei 4,9 kHz und 6. Ordnung bei 7,63 kHz, unabhängig vom Takt |
 | Delay-Pegel | 1,1 dB unter dem trockenen Signal bei Stufe 15 |
 
-Vergleich zweier Phrasen (11 Brass Delay, 66 Synth Bass 1) mit denselben Noten: höchstens 2,7 dB Abweichung je Oktave ab 60 Hz. Einzelne Töne weichen im Mittel etwa 4 dB je halber Oktave ab. Ein großer Teil davon sind Schwebungen der beiden Oszillatoren, deren Phase bei jedem Anschlag zufällig ist. Die Anschlagstärken der Aufnahmen sind nicht bekannt.
+Die Oszillatoren starten mit zufälliger Phase, wie die frei laufenden Phasenregister des Originals. Gleichmäßig verteilte Startphasen löschen in Unison den Grundton aus.
+
+Vergleich einzelner Töne je Oktave von 60 Hz bis 8 kHz, gemittelt über acht Zufallsphasen: 11 Brass Delay höchstens 1,7 dB, 66 Synth Bass 1 höchstens 2,1 dB, 17 Modular Lead höchstens 4,4 dB. Größer sind die Abweichungen bei 25 Clavinet, 16 Slap Bass und 15 Strings 1. Die beiden letzten sind im Plugin über 4 kHz dunkler als in der Aufnahme. Die Anschlagstärken der Aufnahmen sind nicht bekannt und wurden je Ton passend gewählt.
 
 ## Noch geschätzt
 
