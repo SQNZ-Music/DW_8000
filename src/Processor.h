@@ -66,6 +66,6 @@ private:
 
     struct Cmd { int kind, a, b; };                           // 0 parameter, 1 programme change, 2 write programme
     juce::AbstractFifo fifo { 8192 }; std::array<Cmd, 8192> cmds;
-    std::atomic<float>*pVol, *pTune, *pBank, *aOn, *aLatch, *aAssign, *aOct, *aSpeed, *aClock;
+    std::atomic<float>*pVol, *pTune, *pAnalog, *pBank, *aOn, *aLatch, *aAssign, *aOct, *aSpeed, *aClock;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DwProcessor)
 };

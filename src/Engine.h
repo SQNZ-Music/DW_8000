@@ -136,6 +136,7 @@ struct Voice
     double ph1 = 0, ph2 = 0;
     float cutCv = 256, cutS = 256, ampCv = 0, ampS = 0;
     Ladder f;
+    double envAcc = 0; float drift = 0, driftTo = 0;
     bool active() const { return vca.state != 0 || ampS > 1e-5f; }
 };
 
@@ -206,6 +207,7 @@ public:
     int tune = 31;               // 0..63, about +-50 cent
     int waveBank = 0;            // 0 standard, 1 expansion
     float volume = 0.8f;
+    float analog = 0;            // 0 = factory calibration, 1 = strongly aged voices
     ArpSettings arp;
     std::shared_ptr<const WaveRom> rom;
 
@@ -327,6 +329,7 @@ public:
         const float wet = 0.881f * attenGain (p[DlLevel]), fbk = 0.95f * attenGain (p[DlFeedback]);
         const double dlLen = 0.004 * ((1 << p[DlTime]) - 0.178);
         const double frameInc = 1.0 / (kFrameSec * fs);
+        float kv[nv]; for (int i = 0; i < nv; ++i) kv[i] = k * (1 + 0.12f * analog * tol[i].res);
         const int w1 = p[Osc1Wave] + 16 * waveBank, w2 = p[Osc2Wave] + 16 * waveBank;
 
         for (int i = 0; i < n; ++i)
@@ -357,7 +360,7 @@ public:
                     x.cutS += cutK * (x.cutCv - x.cutS);
                     const float g = cutoffG (x.cutS);
                     const float s = 0.42f * (l1 * read (w1, x.reg1, x.ph1) + l2 * read (w2, x.reg2, x.ph2) + noise);
-                    sum += x.ampS * x.f.process (s, g, k);
+                    sum += x.ampS * x.f.process (s, g, kv[&x - v]);
                 }
                 hist[hp] = sum; hp = (hp + 1) & (histN - 1);
             }
@@ -559,8 +562,18 @@ private:
         if (p[KbdTrack] == 2) kt = (x.pitch * 4 >> 8) - 36;
         if (p[KbdTrack] == 3) kt = (x.pitch * 8 >> 8) - 72;
         const int cv = std::max (0, std::min (255, cutBase + kt));
-        x.cutCv = (float) cv + (p[EgPolarity] ? -eg : eg);                         // same scale as the cutoff DAC value
+        const int vi = (int) (&x - v);
+        x.ampCv *= std::exp2 (analog * 0.25f * tol[vi].amp);                     // up to 1.5 dB
+        x.cutCv = (float) cv + analog * (6.0f * tol[vi].cut + 2.0f * x.drift)   // up to 3 semitones plus drift
+                  + (p[EgPolarity] ? -eg : eg);                         // same scale as the cutoff DAC value
     }
+
+    // ANALOG: fixed tolerances per voice (the same in every instance, so projects recall identically).
+    // Values run from -1 to 1 and average zero, so the overall tone keeps its balance.
+    struct Tol { float cut, amp, time, res; };
+    static constexpr Tol tol[nv] = {
+        {  0.35f, -0.50f,  0.60f, -0.30f }, { -0.80f,  0.25f, -0.35f,  0.75f }, {  1.00f, -0.15f, -0.90f,  0.10f }, { -0.25f,  0.90f,  0.20f, -0.85f },
+        {  0.60f, -1.00f,  0.95f,  0.50f }, { -1.00f,  0.45f, -0.55f, -0.45f }, {  0.15f,  0.65f,  0.40f,  1.00f }, { -0.05f, -0.60f, -0.35f, -0.75f } };
 
     int cutBase = 255; double oscMod = 1;
 
@@ -612,7 +625,13 @@ private:
                 }
                 if (x.bend > 0) x.bend = std::max (0, x.bend - ((tab::abInt[p[AbInt]] * tab::abTime[p[AbTime]] >> 1) + 1));
             }
-            updatePitch (i); updateEnv (x);
+            updatePitch (i);
+            if (analog <= 0) { x.envAcc = 0; x.drift = 0; updateEnv (x); continue; }
+            // slow wander of the filter, and envelopes that run up to 15 % faster or slower
+            if ((frame + 31 * i) % 200 == 0) x.driftTo = (float) (randomPhase() * 2 - 1);
+            x.drift += 0.004f * (x.driftTo - x.drift);
+            x.envAcc += 1.0 + 0.15 * analog * tol[i].time;
+            while (x.envAcc >= 1) { x.envAcc -= 1; updateEnv (x); }
         }
     }
 };

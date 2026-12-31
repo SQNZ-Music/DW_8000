@@ -15,6 +15,8 @@ AudioProcessorValueTreeState::ParameterLayout DwProcessor::layout()
     auto ch = [&] (const char* id, const char* n, StringArray c, int d) { l.add (std::make_unique<AudioParameterChoice> (ParameterID { id, 1 }, n, c, d)); };
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "volume", 1 }, "Volume", NormalisableRange<float> (0, 1), 0.8f));
     l.add (std::make_unique<AudioParameterInt>   (ParameterID { "tune", 1 }, "Tune", 0, 63, 31));
+    l.add (std::make_unique<AudioParameterFloat> (ParameterID { "analog", 1 }, "Analog", NormalisableRange<float> (0, 1), 0.0f,
+           AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v * 100)) + " %"; })));
     ch ("bank", "Wave Bank", { "Standard", "Expansion" }, 0);
     ch ("arpOn", "Arpeggiator", { "Off", "On" }, 0);
     ch ("arpLatch", "Arpeggiator Latch", { "Off", "On" }, 0);
@@ -33,7 +35,7 @@ DwProcessor::DwProcessor()
         if (i != dw::ParamMemory)
             synth[(size_t) i] = dynamic_cast<AudioParameterInt*> (apvts.getParameter (i == dw::AssignMode ? String ("assign") : "p" + String (dw::info (i).number)));
     auto raw = [this] (const char* id) { return apvts.getRawParameterValue (id); };
-    pVol = raw ("volume"); pTune = raw ("tune"); pBank = raw ("bank"); aOn = raw ("arpOn"); aLatch = raw ("arpLatch");
+    pVol = raw ("volume"); pTune = raw ("tune"); pBank = raw ("bank"); pAnalog = raw ("analog"); aOn = raw ("arpOn"); aLatch = raw ("arpLatch");
     aAssign = raw ("arpMode"); aOct = raw ("arpOct"); aSpeed = raw ("arpSpeed"); aClock = raw ("arpClock");
 
     for (int i = 0; i < 64; ++i) { programs[(size_t) i].name = dw::presetName (i); dw::loadPreset (i, programs[(size_t) i].v.data()); }
@@ -193,7 +195,7 @@ void DwProcessor::processBlock (AudioBuffer<float>& buf, MidiBuffer& midi)
 
     for (int i = 0; i < dw::NumParams; ++i) if (synth[(size_t) i]) engine.p[i] = synth[(size_t) i]->get();
     if (engine.p[dw::AssignMode] != lastAssign) { lastAssign = engine.p[dw::AssignMode]; engine.assignModeChanged(); }
-    engine.volume = pVol->load(); engine.tune = (int) pTune->load(); engine.waveBank = (int) pBank->load();
+    engine.volume = pVol->load(); engine.analog = pAnalog->load(); engine.tune = (int) pTune->load(); engine.waveBank = (int) pBank->load();
 
     dw::ArpSettings a; a.on = *aOn > 0.5f; a.latch = *aLatch > 0.5f; a.assign = *aAssign > 0.5f; a.octaves = (int) aOct->load(); a.stepsPerSec = aSpeed->load();
     double host = -1;

@@ -145,7 +145,7 @@ struct Stick : Component                                               // spring
 struct Panel : Component, FileDragAndDropTarget, private Timer
 {
     DwProcessor& p;
-    Fader vol { "VOLUME" }, tune { "TUNE" }, speed { "SPEED" }, edit { "EDIT" };
+    Fader vol { "VOLUME" }, tune { "TUNE" }, analog { "ANALOG" }, speed { "SPEED" }, edit { "EDIT" };
     Btn aOn { "ON", true }, aLatch { "LATCH", true }, aOct { "OCTAVE", false }, aMode { "MODE", false }, aClk { "CLOCK", false };
     Btn up { "+", false }, dn { "-", false }, prog { "PROGRAM", true }, par { "PARAMETER", true }, hold { "BANK HOLD", true }, write { "WRITE", true };
     Btn bank { "WAVES", false }, roms { "LOAD WAVE ROMS", true }, imp { "IMPORT SYX", false }, exp { "EXPORT SYX", false };
@@ -163,7 +163,8 @@ struct Panel : Component, FileDragAndDropTarget, private Timer
             f.get = [q] { return q->getValue(); }; f.set = [q] (float v) { q->setValueNotifyingHost (v); };
             f.gesture = [q] (bool b) { if (b) q->beginChangeGesture(); else q->endChangeGesture(); }; f.reset = [q] { q->setValueNotifyingHost (q->getDefaultValue()); };
         };
-        bind (vol, "volume"); bind (tune, "tune"); bind (speed, "arpSpeed");
+        bind (vol, "volume"); bind (tune, "tune"); bind (analog, "analog");
+        analog.setTooltip ("0 = factory calibration. Higher: filter, level and envelopes differ from voice to voice."); bind (speed, "arpSpeed");
         addAndMakeVisible (edit);
         edit.get = [this] { return (float) p.value (sel) / (float) dw::info (sel).max; };
         edit.set = [this] (float v) { p.setValue (sel, roundToInt (v * (float) dw::info (sel).max)); };
@@ -206,7 +207,7 @@ struct Panel : Component, FileDragAndDropTarget, private Timer
 
         auto at = [] (Component& c, int x, int y, int w, int h) { c.setBounds (x, y, w, h); };
         at (bank, 640, 9, 120, 32); at (roms, 768, 9, 180, 32); at (imp, 956, 9, 130, 32); at (exp, 1094, 9, 130, 32);
-        at (vol, 24, 78, 56, 128); at (tune, 84, 78, 56, 128);
+        at (vol, 18, 78, 44, 128); at (tune, 60, 78, 44, 128); at (analog, 102, 78, 45, 128);
         at (speed, 164, 78, 56, 128); at (aOn, 228, 82, 60, 36); at (aLatch, 292, 82, 60, 36); at (aOct, 228, 122, 124, 38); at (aMode, 228, 164, 60, 38); at (aClk, 292, 164, 60, 38);
         for (int i = 0; i < 4; ++i) at (*assign[i], 376 + (i & 1) * 78, 82 + (i / 2) * 61, 74, 56);
         at (edit, 548, 78, 56, 128);
@@ -259,7 +260,7 @@ struct Panel : Component, FileDragAndDropTarget, private Timer
     void timerCallback() override
     {
         auto idx = [this] (const char* id) { return dynamic_cast<AudioParameterChoice*> (p.apvts.getParameter (id)); };
-        for (auto* f : { &vol, &tune, &speed, &edit }) f->poll();
+        for (auto* f : { &vol, &tune, &analog, &speed, &edit }) f->poll();
         aOn.set (idx ("arpOn")->getIndex()); aLatch.set (idx ("arpLatch")->getIndex());
         aOct.set (false, idx ("arpOct")->getCurrentChoiceName().toUpperCase()); aMode.set (false, idx ("arpMode")->getIndex() ? "ASSIGN" : "UP/DN");
         aClk.set (false, idx ("arpClock")->getIndex() ? idx ("arpClock")->getCurrentChoiceName().fromFirstOccurrenceOf (" ", false, false) : "INT"); bank.set (false, idx ("bank")->getIndex() ? "EXPANSION" : "STANDARD");

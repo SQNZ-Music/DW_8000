@@ -48,6 +48,13 @@ int main (int c, char** a)
         Engine o; o.rom = rom; o.p[Osc1Wave] = 15; o.p[Cutoff] = 63; o.p[KbdTrack] = 0; o.p[AVel] = 0; o.prepare (sr); o.noteOn (cut == 32 ? 72 : 96, 100); L.clear(); R.clear(); run (o, 1); float ps = 0; for (size_t i = L.size() / 2; i < L.size(); ++i) ps = std::max (ps, L[i]);
         check (std::abs (pk / ps - .9 / .7) < .2, "Pegel Eigenschwingung zu Oszillator", pk / ps, .9 / .7);
     }
+    { // ANALOG: audible spread when up, balanced on average
+        auto render = [&] (float amount) { Engine e; e.rom = rom; loadPreset (9, e.p); e.analog = amount; e.prepare (sr); L.clear(); R.clear(); e.noteOn (48, 100); run (e, 1.5); return L; };
+        auto level = [] (const std::vector<float>& x) { double s = 0; for (float y : x) s += y * y; return 10 * std::log10 (s / (double) x.size()); };
+        auto a0 = render (0), a1 = render (0), b = render (1); check (a0 == a1, "ANALOG 0 reproduzierbar", 0, 0);
+        std::vector<float> d (a0.size()); for (size_t i = 0; i < d.size(); ++i) d[i] = b[i] - a0[i];
+        check (level (d) - level (a0) > -20, "ANALOG 100 hoerbar, Differenz dB", level (d) - level (a0), 0); check (std::abs (level (b) - level (a0)) < 2.5, "ANALOG aendert Lautstaerke kaum, dB", level (b) - level (a0), 0);
+    }
     { // assigner
         Engine e; e.rom = rom; e.prepare (sr); e.p[AssignMode] = 1; L.clear(); R.clear();
         e.noteOn (60, 90); run (e, .01); e.noteOff (60); e.noteOn (62, 90); check (e.voice (0).id == 62, "Poly 2 nimmt Stimme 1 wieder", e.voice (0).id, 62);
@@ -64,7 +71,7 @@ int main (int c, char** a)
     }
     { // fuzz
         std::srand (1); bool bad = false; float pk = 0;
-        for (int k = 0; k < 400; ++k) { Engine e; e.rom = rom; const int s = (k % 4 == 0) ? 192000 : 44100; for (int i = 0; i < NumParams; ++i) e.p[i] = std::rand() % (info (i).max + 1); e.waveBank = k & 1; e.prepare (s); float l[256], r[256];
+        for (int k = 0; k < 400; ++k) { Engine e; e.rom = rom; const int s = (k % 4 == 0) ? 192000 : 44100; for (int i = 0; i < NumParams; ++i) e.p[i] = std::rand() % (info (i).max + 1); e.waveBank = k & 1; e.analog = (float) (k % 3) / 2; e.prepare (s); float l[256], r[256];
             for (int b = 0; b < 60; ++b) { if (b % 5 == 0) e.noteOn (std::rand() % 128, 1 + std::rand() % 127); if (b % 7 == 0) e.noteOff (std::rand() % 128); e.setBend ((std::rand() % 200 - 100) / 100.f); e.setAfterTouch (std::rand() % 128); e.p[std::rand() % 13] = 0; e.process (l, r, 256); for (float x : l) { bad |= ! std::isfinite (x); pk = std::max (pk, std::abs (x)); } } }
         check (! bad, "Zufallstest ohne NaN, Spitze", pk, 0);
     }
