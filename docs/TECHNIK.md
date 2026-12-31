@@ -18,15 +18,29 @@ Grundlage sind die Firmware 1.3 (HD6303X, 16 KB ab C000H) und die acht Wellen-RO
 | Delay-Regler | Effect Level und Feedback mit 10-dB- und 2-dB-Stufen, 0 bis −50 dB und aus |
 | SysEx | Reihenfolge und Wertebereiche der 51 Programmbytes |
 
+## Aus dem Service-Manual
+
+| Bereich | Wert |
+|---|---|
+| Filterabgleich | Eigenschwingung 523 Hz bei Cutoff 32 und 2093 Hz bei Cutoff 44. Daraus folgt 18 793 Hz × 2^((CV − 256) / 24) |
+| Filterausgang | 24 dB pro Oktave (NJM2069, Pin „−24 dB OUT“) |
+| VCF-Hüllkurve | gleicher Maßstab wie der Cutoff-Wert: 3,48 kΩ mit Faktor 1 gegen 1,74 kΩ mit Faktor 2 |
+| Anschlag | lineares 4-Bit-Netzwerk als Referenz des Wandlers, Verstärkung = Stufe / 15 |
+| Pegel | Oszillator 0,7 Vss, Eigenschwingung 0,9 Vss, Rauschen −15 dBm |
+| Glättung | VCF-Steuerspannung 0,65 ms, VCA 1,34 ms |
+| Ausgangsstufe | Absenkung um 3,7 dB oberhalb von rund 400 Hz (6,8 kΩ parallel zu 13 kΩ + 27 nF), danach Tiefpass 19 kHz mit Q 0,98 |
+| Delay-Takt | 20,0 kHz bei FACTOR 15, 35 bis 40 kHz bei FACTOR 0 |
+| Oszillatoren | 50 kHz Abtastrate, Tabellen mit 320, 160, 80, 40, 20, 10, 5 und 2 Obertönen |
+
+Der Test `dw_tests` prüft Filterfrequenzen und Pegelverhältnis gegen diese Vorgaben.
+
 ## An Aufnahmen eines echten Geräts gemessen
 
-Referenz sind 18 Stereoaufnahmen der Werksprogramme aus Bank A zusammen mit den Programmdaten vom Werksband. Ausgewertet wurden einzeln gespielte Töne: Obertöne der Aufnahme gegen Obertöne der ROM-Welle.
+Referenz sind 18 Stereoaufnahmen der Werksprogramme aus Bank A zusammen mit den Programmdaten vom Werksband.
 
 | Bereich | Ergebnis |
 |---|---|
 | Filtertyp | 4-Pol-Tiefpass, Kurve bis etwa −50 dB bestätigt |
-| Filterfrequenz | 24 000 Hz × 2^((CV − 256) / 24), CV = (Cutoff + 1) × 4 + Tracking. Unsicherheit etwa ±10 % |
-| VCF-Hüllkurve | Faktor 0,8 auf den 8-Bit-Wert, höchstens rund 8,4 Oktaven. Unsicherheit etwa ±10 % |
 | Resonanz | Rückkopplung k = 4,25 × (R / 31)^2,1. Bis etwa Wert 7 kaum hörbar, Eigenschwingung kurz vor 31 |
 | Vibrato | etwa ±1,1 Halbtöne bei voller Tiefe |
 | LFO-Frequenz | 5,55 Hz gemessen, 5,61 Hz berechnet |
@@ -35,14 +49,13 @@ Referenz sind 18 Stereoaufnahmen der Werksprogramme aus Bank A zusammen mit den 
 | Delay-Klang | ein Pol bei 4,9 kHz und 6. Ordnung bei 7,63 kHz, unabhängig vom Takt |
 | Delay-Pegel | 1,1 dB unter dem trockenen Signal bei Stufe 15 |
 
-Beim direkten Vergleich einzelner Töne bleibt eine mittlere Abweichung von etwa 4,5 dB je halber Oktave. Ein großer Teil davon sind Schwebungen der beiden Oszillatoren, deren Phase bei jedem Anschlag zufällig ist.
+Vergleich zweier Phrasen (11 Brass Delay, 66 Synth Bass 1) mit denselben Noten: höchstens 2,7 dB Abweichung je Oktave ab 60 Hz. Einzelne Töne weichen im Mittel etwa 4 dB je halber Oktave ab. Ein großer Teil davon sind Schwebungen der beiden Oszillatoren, deren Phase bei jedem Anschlag zufällig ist. Die Anschlagstärken der Aufnahmen sind nicht bekannt.
 
 ## Noch geschätzt
 
 - Umschaltpunkte der acht Oktavtabellen.
-- Verstärkung der 16 Anschlagsstufen: linear angenommen.
-- Pegelverlust bei hoher Resonanz, Sättigung und Rauschpegel.
-- Delay-Takt bei extremer Modulation.
+- Pegelverlust im Bass bei hoher Resonanz.
+- Delay-Takt bei extremer Modulation und Nachklangdauer bei FEEDBACK 15.
 
 ## Wellen-ROM
 

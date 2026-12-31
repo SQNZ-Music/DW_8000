@@ -110,6 +110,7 @@ struct Env
 // ---- 4-pole low-pass ------------------------------------------------------------------------
 struct Ladder
 {
+    static constexpr float drive = 3.05f;                              // sets the self-oscillation level: 0.9 Vpp against 0.7 Vpp per oscillator
     float s[4] {};
     void reset() { s[0] = s[1] = s[2] = s[3] = 0; }
     static float sat (float x) { x = std::max (-3.0f, std::min (3.0f, x)); const float q = x * x; return x * (27 + q) / (27 + 9 * q); }
@@ -119,7 +120,7 @@ struct Ladder
         const float G = g / (1 + g), H = 1 / (1 + g);
         const float S = H * (s[3] + G * (s[2] + G * (s[1] + G * s[0])));
         const float G4 = G * G * G * G;
-        float u = sat ((in * (1 + 0.35f * k) - k * S) / (1 + k * G4));
+        float u = drive * sat ((in * (1 + 0.35f * k) - k * S) / (1 + k * G4) / drive);
         for (auto& z : s) { const float v = (u - z) * G, y = v + z; z = y + v; u = y; }
         return u;
     }
@@ -218,8 +219,14 @@ public:
     {
         fs = sampleRate; os = 2; fsOs = fs * os;
         dl.prepare (fs);
-        cutK  = 1 - std::exp ((float) (-1 / (0.0015 * fsOs)));
-        ampK  = 1 - std::exp ((float) (-1 / (0.0010 * fsOs)));
+        cutK  = 1 - std::exp ((float) (-1 / (0.00065 * fsOs)));
+        ampK  = 1 - std::exp ((float) (-1 / (0.00134 * fsOs)));
+        out2.lowpass (fs, std::min (19000.0, fs * 0.43), 0.98);
+        {   // R13 6.8k parallel to R66 13k + C99 27n: pole 298 Hz, zero 453 Hz
+            const double wp = 2 * kPi * 297.7, wz = 2 * kPi * 453.4, c = 2 * fs, g = 1 / (c + wp);
+            const double hf = wp / wz;
+            out1 = Biquad(); out1.b0 = (float) (hf * (c + wz) * g); out1.b1 = (float) (hf * (wz - c) * g); out1.b2 = 0; out1.a1 = (float) ((wp - c) * g); out1.a2 = 0;
+        }
         // 63-tap half-band style decimator
         double sum = 0;
         for (int i = 0; i < taps; ++i)
@@ -310,9 +317,9 @@ public:
     void process (float* L, float* R, int n)
     {
         const float l1 = p[Osc1Level] / 31.0f, l2 = p[Osc2Level] / 31.0f;
-        const float nl = noiseLevel (p[NoiseLevel]) * 0.8f;
+        const float nl = noiseLevel (p[NoiseLevel]) * 0.69f * (float) std::sqrt (fsOs / 40000.0);   // -15 dBm against 0.7 Vpp
         const float res = p[Resonance] / 31.0f, k = 4.25f * std::pow (res, 2.1f);
-        const float wet = 0.881f * attenGain (p[DlLevel]), fbk = 0.985f * attenGain (p[DlFeedback]);
+        const float wet = 0.881f * attenGain (p[DlLevel]), fbk = 0.95f * attenGain (p[DlFeedback]);
         const double dlLen = 0.004 * ((1 << p[DlTime]) - 0.178);
         const double frameInc = 1.0 / (kFrameSec * fs);
         const int w1 = p[Osc1Wave] + 16 * waveBank, w2 = p[Osc2Wave] + 16 * waveBank;
@@ -351,7 +358,7 @@ public:
             }
             float y = 0;
             for (int t = 0; t < taps; ++t) y += fir[t] * hist[(hp - 1 - t) & (histN - 1)];
-            y *= 0.95f;
+            y = out2.process (out1.process (y * 1.2f));                // summing amplifier: shelf, then 19 kHz low-pass
 
             dlSpeedS += 0.002 * (dlSpeed - dlSpeedS);
             const float d = dl.process (y, dlLen, dlSpeedS, fbk) * wet;
@@ -378,6 +385,7 @@ private:
     uint32_t rng = 1;
     static constexpr int taps = 63, histN = 64;
     float fir[taps] {}, hist[histN] {}; int hp = 0;
+    Biquad out1, out2;
     Delay dl;
 
     static float attenGain (int i) { return i <= 0 ? 0.f : std::pow (10.f, tab::attenDb[i] / 20.f); }
@@ -389,12 +397,12 @@ private:
         return y[i] + (dac - x[i]) * (y[i + 1] - y[i]) / (x[i + 1] - x[i]);
     }
     static float noiseLevel (int x)
-    { int a = x * 4; if (a >= 0x58) a = (a - 0x58) * 4 + 0x5c; if (a) a += 0x13; return std::min (a, 255) / 255.f; }
+    { int a = x * 4; if (a >= 0x58) a = (a - 0x58) * 4 + 0x5c; return std::min (a, 236) / 236.f; }     // the hardware adds 0x13 to overcome a transistor threshold
 
-    // 24 control steps per octave (from the keyboard tracking arithmetic); absolute tuning is fitted to recordings.
+    // 24 control steps per octave (from the keyboard tracking arithmetic); calibration: cutoff 32 = 523 Hz, 44 = 2093 Hz.
     float cutoffG (float cv) const
     {
-        const float fc = std::min ((float) fsOs * 0.45f, 24000.0f * std::exp2 ((cv - 256.0f) / 24.0f));
+        const float fc = std::min ((float) fsOs * 0.45f, 18793.0f * std::exp2 ((cv - 256.0f) / 24.0f));
         const float x = (float) kPi * std::max (8.0f, fc) / (float) fsOs;
         return x < 0.35f ? x * (1 + x * x * (0.33333f + 0.13333f * x * x)) : std::tan (std::min (x, 1.45f));
     }
@@ -533,16 +541,16 @@ private:
         // VCA: volume and after touch scale the envelope, the result clips at 8 bit
         const int vol = (((at * p[AtVca]) >> 1) + 64) * expr * 2 >> 8;
         const int a = std::min (255, (x.vca.level >> 8) * vol * 4 >> 8);
-        x.ampCv = a / 255.0f * (x.velVca + 1) / 16.0f;
+        x.ampCv = a / 255.0f * (float) x.velVca / 15.0f;
 
         const int depth = p[EgInt] ? p[EgInt] * 8 + 7 : 0;
-        const float eg = (float) ((x.vcf.level >> 8) * depth >> 8) * (x.velVcf + 1) / 16.0f;
+        const float eg = (float) ((x.vcf.level >> 8) * depth >> 8) * (float) x.velVcf / 15.0f;   // 4-bit reference of the DAC
         int kt = 0;
         if (p[KbdTrack] == 1) kt = (x.pitch * 2 >> 8) - 18;
         if (p[KbdTrack] == 2) kt = (x.pitch * 4 >> 8) - 36;
         if (p[KbdTrack] == 3) kt = (x.pitch * 8 >> 8) - 72;
         const int cv = std::max (0, std::min (255, cutBase + kt));
-        x.cutCv = (float) cv + (p[EgPolarity] ? -eg : eg) * 0.80f;
+        x.cutCv = (float) cv + (p[EgPolarity] ? -eg : eg);                         // same scale as the cutoff DAC value
     }
 
     int cutBase = 255; double oscMod = 1;

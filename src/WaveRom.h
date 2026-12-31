@@ -90,7 +90,7 @@ private:
                 if (a > 1e-5) for (int i = 0; i < n; ++i) t[(size_t) i] += a * std::sin (2 * M_PI_ * h * i / n + ph);
             }
             for (auto x : t) pk = std::max (pk, std::abs (x));
-            for (int i = 0; i < n; ++i) d[i] = (float) (t[(size_t) i] / pk);
+            for (int i = 0; i < n; ++i) d[i] = (float) (t[(size_t) i] / pk * 0.65);     // peak level of the ROM sine
             d[n] = d[0];
         }
     }

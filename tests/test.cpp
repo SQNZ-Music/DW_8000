@@ -40,6 +40,14 @@ int main (int c, char** a)
         v.trigger(); q = { 0, 16, 10, 16, 20, 16 }; int seen = 0; for (n = 0; n < 9000 && v.state != 5; ++n) { v.tick (q); seen |= 1 << v.state; } check (seen & 8, "Slope aufwaerts bei Break < Sustain", seen, 0); check (v.level >> 8 == 160, "Sustainpegel", v.level >> 8, 160);
         v.release(); for (n = 0; v.state && n < 99999; ++n) v.tick (q); check (v.state == 0, "Release endet", n * kFrameSec, 0);
     }
+    for (auto [cut, want] : { std::pair<int, double> { 32, 523.25 }, { 44, 2093.0 } })          // factory calibration
+    {
+        Engine e; e.rom = rom; e.p[Osc1Level] = 0; e.p[NoiseLevel] = 2; e.p[Resonance] = 31; e.p[Cutoff] = cut; e.p[KbdTrack] = 0; e.p[AVel] = 0; e.prepare (sr); e.noteOn (60, 100);
+        L.clear(); R.clear(); run (e, .3); e.p[NoiseLevel] = 0; run (e, 2.2); int z = 0; float pk = 0; for (size_t i = L.size() - (size_t) sr; i < L.size(); ++i) { z += L[i - 1] < 0 && L[i] >= 0; pk = std::max (pk, L[i]); }
+        check (std::abs (z / want - 1) < .015, "Eigenschwingung Hz", z, want);
+        Engine o; o.rom = rom; o.p[Osc1Wave] = 15; o.p[Cutoff] = 63; o.p[KbdTrack] = 0; o.p[AVel] = 0; o.prepare (sr); o.noteOn (cut == 32 ? 72 : 96, 100); L.clear(); R.clear(); run (o, 1); float ps = 0; for (size_t i = L.size() / 2; i < L.size(); ++i) ps = std::max (ps, L[i]);
+        check (std::abs (pk / ps - .9 / .7) < .2, "Pegel Eigenschwingung zu Oszillator", pk / ps, .9 / .7);
+    }
     { // assigner
         Engine e; e.rom = rom; e.prepare (sr); e.p[AssignMode] = 1; L.clear(); R.clear();
         e.noteOn (60, 90); run (e, .01); e.noteOff (60); e.noteOn (62, 90); check (e.voice (0).id == 62, "Poly 2 nimmt Stimme 1 wieder", e.voice (0).id, 62);
