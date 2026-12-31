@@ -45,8 +45,7 @@ jobs:
       - name: pluginval
         run: |
           curl -sL https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_${{ matrix.pv }}.zip -o pv.zip
-          unzip -q pv.zip -d pv
-          if [ "$RUNNER_OS" = macOS ]; then P=pv/pluginval.app/Contents/MacOS/pluginval; else P=pv/pluginval.exe; fi
+          if [ "$RUNNER_OS" = macOS ]; then unzip -q pv.zip -d pv; P=pv/pluginval.app/Contents/MacOS/pluginval; else 7z x -bso0 -opv pv.zip; P=pv/pluginval.exe; fi
           $P --strictness-level 8 --validate-in-process --validate "$PWD/out/DW8000.vst3"
       - uses: actions/upload-artifact@v4
         with: { name: "DW8000-${{ matrix.name }}", path: "DW8000-${{ matrix.name }}.zip" }
